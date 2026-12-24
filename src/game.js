@@ -200,7 +200,9 @@ function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4)
    f.stuck=(f.stuck||0)+dt;if(!(dist>f.near-.3)){f.near=dist;f.stuck=0;}else if(f.stuck>2.5){f.slide*=-1;f.stuck=0;f.near=dist;}}}
  if(dist>30&&!d.boss){f.p=findSpawn(f.r,false);f.born=0;f.vx=f.vz=0;}
  const real=Math.hypot(f.vx,f.vz);f.move+=(Math.min(1,real/(d.spd*.8))-f.move)*Math.min(1,dt*6);f.walk+=dt*Math.max(real*4.2/Math.max(.6,f.def.height*.55),f.move*2);
- for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-o.p[0],z=f.p[2]-o.p[2],l=Math.hypot(x,z),m=(f.r+o.r)*.9;if(l<m&&l>.001){const w=o.mass/(f.mass+o.mass);f.p[0]+=x/l*(m-l)*w;f.p[2]+=z/l*(m-l)*w;}}}
+ for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-o.p[0],z=f.p[2]-o.p[2],l=Math.hypot(x,z),m=(f.r+o.r)*.9;if(l<m&&l>.001){const w=o.mass/(f.mass+o.mass);f.p[0]+=x/l*(m-l)*w;f.p[2]+=z/l*(m-l)*w;}}
+ if(f.awake)for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-eye[0],z=f.p[2]-eye[2],a=Math.atan2(x,z),gap=a-Math.atan2(o.p[0]-eye[0],o.p[2]-eye[2]);
+  if(Math.cos(gap)>.86){const n=a+(Math.sin(gap)<0?-1:1)*dt*.6,r=Math.hypot(x,z);f.p[0]=eye[0]+Math.sin(n)*r;f.p[2]=eye[2]+Math.cos(n)*r;}}}
 
 /* ---- update ---- */
 function segDist(a,b,p){const ab=V.sub(b,a),t=clamp(V.dot(V.sub(p,a),ab)/(V.dot(ab,ab)||1),0,1),q=V.add(a,V.mul(ab,t));return[V.len(V.sub(p,q)),q];}
