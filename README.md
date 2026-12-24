@@ -2,7 +2,7 @@
 
 Mobile AR magic combat game with ten 3D enemies built from code.
 
-**Play:** https://shaikzayanahmed.github.io/armonster_game/ (after GitHub Pages is enabled)
+**Play:** https://shaikzayanahmed.github.io/ARmonster_game/ (after GitHub Pages is enabled)
 
 ## Files
 - `index.html` is the whole game.
