@@ -205,7 +205,7 @@ const R = (() => {
    float pulse=.8+.2*sin(time*3.+vO.y*6.);
    col=mix(col,vC*(1.7+.5*a)*pulse,clamp(vM.x,0.,1.))+vC*max(vM.x-1.,0.)*2.2;
    if(vM.w>0.){float v=abs(ns(vO*6.5+vec3(0,time*.15,0))+.5*ns(vO*13.)-.75);float k=1.-smoothstep(0.,.11*vM.w,v);
-    col+=vCC*(k*3.2+(1.-smoothstep(0.,.34*vM.w,v))*.45)*pulse;}
+    col+=vCC*(k*2.3+(1.-smoothstep(0.,.34*vM.w,v))*.3)*pulse;}
    col+=tint*tint*(fr*2.5+.12)+tint*fr;
    col=clamp((col*(2.51*col+.03))/(col*(2.43*col+.59)+.14),0.,1.);
    col=sqrt(col);
@@ -213,11 +213,16 @@ const R = (() => {
    gl_FragColor=vec4(col*fade,fade);}`;
   /* camera-facing gaussian splats. kind: 0 glow, 1 fire, 2 smoke, 3 frost, 4 bolt, 9 ground shadow */
   const FVS=`attribute vec3 p;attribute vec2 uv,ks;attribute vec4 c;uniform mat4 VP;varying vec2 u,t;varying vec4 k;void main(){u=uv;k=c;t=ks;gl_Position=VP*vec4(p,1.);}`;
-  const FFS=`precision mediump float;varying vec2 u,t;varying vec4 k;uniform float time;
+  const FFS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  varying vec2 u,t;varying vec4 k;uniform float time;
   ${NOISE}
   float g(float d2,float s){return max(0.,exp(-d2*s)-exp(-s))/(1.-exp(-s));}
   void main(){float d2=dot(u,u);vec3 col;float a;
-   if(t.x>8.){a=min(1.,k.a*(.8*g(d2,3.2)+.7*g(d2,14.)));gl_FragColor=vec4(vec3(.012,.014,.03)*a,a);return;}
+   if(t.x>8.){a=min(.92,k.a*(1.05*g(d2,2.6)+.8*g(d2,11.)));gl_FragColor=vec4(vec3(.012,.014,.03)*a,a);return;}
    if(t.x<.5){float core=g(d2,22.);a=g(d2,5.)*k.a;col=(k.rgb*1.15+core*.85)*a;a*=.4+.3*core;}
    else if(t.x<1.5){vec2 q=u*vec2(1.25,1.);float n=ns(vec3(q*2.6+t.y,time*2.))-.5,m=ns(vec3(q*5.5-vec2(0.,time*5.)+t.y,time*3.))-.5;
     q+=vec2(n,m)*(.35+.45*max(u.y,0.));q.y*=q.y>0.?.75:1.25;float e=dot(q,q);a=g(e,4.5)*(1.+m*1.2)*k.a*(1.-smoothstep(.7,1.,d2));
