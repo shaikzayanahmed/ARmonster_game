@@ -31,6 +31,9 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
 #banner{position:absolute;left:0;right:0;top:24%;text-align:center;font:700 28px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 0 18px #000,0 0 30px #7a3cff;transition:opacity .4s;padding:0 16px}
 #banner small{display:block;font:500 14px system-ui;color:var(--fg);margin-top:6px}
 #blast{position:absolute;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:92px;height:92px;border-radius:50%;border:2px solid var(--arc);background:radial-gradient(circle,#dff6ff 0,#4ab8ff 30%,#2a2a8a 72%);box-shadow:0 0 26px rgba(90,180,255,.7);font-weight:800;font-size:13px;text-shadow:0 1px 4px #000;touch-action:none}
+#scan{position:absolute;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;pointer-events:none;text-shadow:0 1px 4px #000}
+#scan p{background:var(--panel);border-radius:10px;padding:8px 14px}
+#scan button{pointer-events:auto}
 #recenter{position:absolute;left:12px;top:calc(62px + env(safe-area-inset-top,0px));font-size:12px;min-height:34px;padding:4px 10px}
 #sense{position:absolute;left:12px;top:calc(102px + env(safe-area-inset-top,0px));font-size:11px;background:var(--panel);border-radius:10px;padding:2px 8px;color:#ffb070}
 #sense[data-ok=true]{color:#8dffb0}
@@ -57,12 +60,13 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
   <button id="recenter">Recentre</button><div id="sense"></div><div id="stick"><i></i></div><button id="blast">CAST</button>
   <div id="powers"><span id="handState"></span><button data-p="1" aria-pressed="true">☝ Bolt</button><button data-p="2" aria-pressed="false">✌ Bomb</button><button data-p="3" aria-pressed="false">3 Lightning</button><button data-p="4" aria-pressed="false">4 Frost</button></div>
  </div>
+ <div id="scan" hidden><p id="scanText"></p><button id="scanCancel">Cancel</button></div>
  <div class="screen" id="menu">
   <h1>ELEMENTAL<br>RIFT</h1>
   <p>Monsters are tearing into your room. Turn with your phone to find them.</p>
   <p class="dim"><b>Hand powers:</b> hold up 1 to 4 fingers to pick a power. Make a fist to charge it, then push your hand forward to release. Hold the phone in your other hand.</p>
   <button class="main" id="startAR">Start AR battle</button>
-  <button class="alt" id="startXR" hidden>Start room-locked AR (walk around)</button>
+  <button class="alt" id="startXR" hidden>Walk-around AR (floor detection)<small class="dim" style="display:block;font-weight:400">On-screen power buttons, no hand gestures</small></button>
   <button class="alt" id="swarm">Mega swarm mode</button>
   <button class="alt" id="startV">Play without camera</button>
   <button class="alt" id="best">Bestiary: see all 10 enemies</button>
