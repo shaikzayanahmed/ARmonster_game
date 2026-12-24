@@ -67,12 +67,48 @@ function burst(p,col,n=14,sp=2.5,size=.09,grav=3){for(let i=0;i<n&&parts.length<
 
 /* what we know about the real room (filled by room-scan AR) */
 const world={floor:new Map(),block:new Map()};
-const cell=(x,z)=>Math.round(x/.35)+','+Math.round(z/.35);
+const CELL=.35,cell=(x,z)=>Math.round(x/CELL)+','+Math.round(z/CELL);
+const room={hits:new Map(),bins:new Map(),planes:[],found:false,reticle:null,hit:'pending',next:0,since:0};
+function clearRoom(){world.floor.clear();world.block.clear();room.hits.clear();room.bins.clear();room.planes=[];room.found=false;room.reticle=null;floorY=0;}
+/* one hit-test pose matrix: column 1 is the surface normal */
+function noteHit(m){const x=m[12],y=m[13],z=m[14],up=m[5],k=cell(x,z);
+ if(up>.85?y>eye[1]-.4:Math.abs(up)>.35)return;
+ let c=room.hits.get(k);if(!c)room.hits.set(k,c={x:Math.round(x/CELL)*CELL,z:Math.round(z/CELL)*CELL,y:0,n:0,wall:0,top:-1e9});
+ if(up<=.85){c.wall++;c.top=Math.max(c.top,y);return;}
+ if(y<eye[1]-.6&&y>eye[1]-2.4){const b=Math.round(y/.05);room.bins.set(b,(room.bins.get(b)||0)+1);}
+ /* the lowest surface seen in a cell wins */
+ if(!c.n||y<c.y-.15){c.y=y;c.n=1;}else if(y<c.y+.15){c.n++;c.y+=(y-c.y)/Math.min(c.n,20);}}
+/* lowest height that enough hits agree on */
+function hitFloor(){const B=room.bins;for(const b of[...B.keys()].sort((a,c)=>a-c)){let n=0,sum=0;for(let i=b;i<b+3;i++){const q=B.get(i)||0;n+=q;sum+=q*i*.05;}if(n>=8)return sum/n;}return null;}
+function readPlanes(fr,space){const out=[];for(const pl of fr.detectedPlanes){const pose=fr.getPose(pl.planeSpace,space);if(!pose)continue;const m=Array.from(pose.transform.matrix),pts=Array.from(pl.polygon,q=>M.point(m,[q.x,q.y,q.z]));if(pts.length<3)continue;
+  let area=0;pts.forEach((a,i)=>{const b=pts[(i+1)%pts.length];area+=a[0]*b[2]-b[0]*a[2];});
+  out.push({pts,flat:pl.orientation?pl.orientation.toLowerCase()==='horizontal':Math.abs(m[5])>.85,y:pts.reduce((s,q)=>s+q[1],0)/pts.length,low:Math.min(...pts.map(q=>q[1])),area:Math.abs(area)/2,label:pl.semanticLabel||''});}
+ return out;}
+function fillPolygon(pts,map){const xs=pts.map(q=>q[0]),zs=pts.map(q=>q[2]),lo=v=>Math.ceil(Math.max(Math.min(...v),-12)/CELL),hi=v=>Math.floor(Math.min(Math.max(...v),12)/CELL);
+ for(let i=lo(xs);i<=hi(xs);i++)for(let j=lo(zs);j<=hi(zs);j++){const x=i*CELL,z=j*CELL;let inside=false;
+   for(let a=0,b=pts.length-1;a<pts.length;b=a++){const p=pts[a],q=pts[b];if((p[2]>z)!==(q[2]>z)&&x<(q[0]-p[0])*(z-p[2])/(q[2]-p[2])+p[0])inside=!inside;}
+   if(inside)map.set(i+','+j,{x,z});}}
+function fillOutline(pts,map){pts.forEach((a,i)=>{const b=pts[(i+1)%pts.length],n=Math.min(80,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.2))||1;
+  for(let k=0;k<=n;k++){const x=a[0]+(b[0]-a[0])*k/n,z=a[2]+(b[2]-a[2])*k/n;map.set(cell(x,z),{x:Math.round(x/CELL)*CELL,z:Math.round(z/CELL)*CELL});}});}
+/* rebuild world.floor / world.block from hit tests and planes */
+function mapRoom(){const flat=room.planes.filter(p=>p.flat&&p.y<eye[1]-.6&&p.y>eye[1]-2.4),named=flat.filter(p=>p.label==='floor');
+ const ys=(named.length?named:flat.filter(p=>p.area>.6)).map(p=>p.y),h=hitFloor();if(h!==null)ys.push(h);
+ room.found=ys.length>0;if(room.found)floorY=Math.min(...ys);
+ world.floor.clear();world.block.clear();
+ for(const[k,c]of room.hits){const rise=c.y-floorY;
+  if(c.n&&Math.abs(rise)<.15)world.floor.set(k,{x:c.x,z:c.z});
+  if((c.n>=4&&rise>.2&&rise<1.3)||(c.wall>=4&&c.top>floorY+.1))world.block.set(k,{x:c.x,z:c.z});}
+ for(const p of room.planes){if(p.flat){const rise=p.y-floorY;if(Math.abs(rise)<.15)fillPolygon(p.pts,world.floor);else if(rise>.2&&rise<1.3)fillPolygon(p.pts,world.block);}
+  else if(p.low<floorY+1.2)fillOutline(p.pts,world.block);}
+ /* where the player is standing is free by definition */
+ for(const[k,o]of world.block)if(Math.hypot(o.x-eye[0],o.z-eye[2])<.3)world.block.delete(k);}
 function findSpawn(rad,boss){const spread=boss?.25:S.wave<3?.7:S.wave<6?1.4:2.6,h=heading();let best=null,bs=-1e9;
- for(let i=0;i<40;i++){const a=h+rand(-spread,spread),r=boss?rand(6.5,8):rand(3.2,6);
+ for(let i=0;i<40;i++){const a=h+rand(-spread,spread),r=boss?rand(6.5,8):xr?rand(2,4.8):rand(3.2,6);
   const x=eye[0]+Math.sin(a)*r,z=eye[2]-Math.cos(a)*r;let score=Math.random();
   for(const f of foes){const g=Math.hypot(x-f.p[0],z-f.p[2])-(rad+f.r);if(g<.4)score-=3*(.4-g);}
   for(const o of world.block.values())if(Math.hypot(x-o.x,z-o.z)<rad+.2)score-=4;
+  /* not behind a wall or sofa */
+  if(world.block.size)for(let t=.5;t<r;t+=.3)if(world.block.has(cell(eye[0]+Math.sin(a)*t,eye[2]-Math.cos(a)*t))){score-=3;break;}
   if(world.floor.size){let near=9;for(const q of world.floor.values())near=Math.min(near,Math.hypot(x-q.x,z-q.z));score+=near<.6?3:-Math.min(near,3);}
   if(score>bs){bs=score;best=[x,floorY,z];}}
  return best;}
@@ -157,7 +193,10 @@ function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4)
  f.p[0]+=f.vx*dt;f.p[2]+=f.vz*dt;
  const push=(x,z,min)=>{const dx=f.p[0]-x,dz=f.p[2]-z,l=Math.hypot(dx,dz);if(l<min&&l>.001){f.p[0]+=dx/l*(min-l);f.p[2]+=dz/l*(min-l);return[dx/l,dz/l];}};
  push(eye[0],eye[2],f.r+.4);
- if(!d.fly&&f.y<.5&&!d.boss)for(const o of world.block.values()){const n=push(o.x,o.z,f.r*.6+.18);if(n){f.p[0]-=n[1]*f.side*sp*dt;f.p[2]+=n[0]*f.side*sp*dt;}}
+ if(!d.fly&&f.y<.5&&!d.boss){let nx=0,nz=0;for(const o of world.block.values()){const n=push(o.x,o.z,f.r*.6+.18);if(n){nx+=n[0];nz+=n[1];}}
+  /* slide around the obstacle, and try the other way if that gets no closer */
+  if(nx||nz){const l=Math.hypot(nx,nz)||1;f.slide=f.slide||f.side;f.p[0]-=nz/l*f.slide*sp*dt;f.p[2]+=nx/l*f.slide*sp*dt;
+   f.stuck=(f.stuck||0)+dt;if(!(dist>f.near-.3)){f.near=dist;f.stuck=0;}else if(f.stuck>2.5){f.slide*=-1;f.stuck=0;f.near=dist;}}}
  if(dist>16&&!d.boss){f.p=findSpawn(f.r,false);f.born=0;f.vx=f.vz=0;}
  const real=Math.hypot(f.vx,f.vz);f.move+=(Math.min(1,real/(d.spd*.8))-f.move)*Math.min(1,dt*6);f.walk+=dt*Math.max(real*4.2/Math.max(.6,f.def.height*.55),f.move*2);
  for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-o.p[0],z=f.p[2]-o.p[2],l=Math.hypot(x,z),m=(f.r+o.r)*.9;if(l<m&&l>.001){const w=o.mass/(f.mass+o.mass);f.p[0]+=x/l*(m-l)*w;f.p[2]+=z/l*(m-l)*w;}}}
@@ -256,7 +295,7 @@ function begin(solo){reset();practice=!!solo;mode='play';show(null);$('info').hi
 function end(win){mode='over';holding=false;$('hud').hidden=true;$('hurt').style.opacity=0;show('over');
  $('overT').textContent=win?(practice?'Creature defeated':'The rift is sealed'):'You fell';
  $('overP').textContent=win?(practice?'You beat it.':'All nine waves cleared with '+S.kills+' kills.'):'Wave '+(practice?'practice':S.wave)+', '+S.kills+' slain. Shoot down bolts and watch the edge arrows.';
- $('endless').hidden=!(win&&!practice);if(xr)xr.end().catch(()=>{});}
+ $('endless').hidden=!(win&&!practice&&!xr);if(xr)xr.end().catch(()=>{});}
 function menu(){mode='menu';reset();$('hud').hidden=true;$('info').hidden=true;show('menu');}
 function view(i){viewIdx=(i+ORDER.length)%ORDER.length;const id=ORDER[viewIdx],d=E[id];viewInst=R.instance(id);viewT=0;mode='view';show(null);$('info').hidden=false;$('iname').textContent=d.n;$('idesc').textContent='HP '+d.hp+'. '+d.d;}
 
@@ -275,21 +314,44 @@ function stopCamera(){if(video.srcObject){video.srcObject.getTracks().forEach(t=
 
 /* ---- WebXR: true floor-anchored AR where the browser allows it ---- */
 if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{let allowed=true;try{const p=document.permissionsPolicy||document.featurePolicy;if(p)allowed=p.allowsFeature('xr-spatial-tracking');}catch(e){}$('startXR').hidden=!(ok&&allowed);},()=>{});
-async function startXR(){unlock();const gl=R.gl;try{
-  const s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['dom-overlay'],domOverlay:{root:$('app')}});
+let lastXR=false,starting=false;
+const scanReady=()=>room.hit==='none'||performance.now()-room.since>12000||!!(room.found&&room.reticle&&room.reticle[5]>.85&&Math.abs(room.reticle[13]-floorY)<.15);
+function scanText(){const late=performance.now()-room.since>12000;
+ const t=room.hit==='none'?'Floor detection is not available here. Tap to open the rift.':scanReady()&&room.found?'Floor found. Look around to map furniture and walls, then tap to open the rift.':late?'Tap to open the rift.':room.found?'Aim at the floor, then tap.':'Point at the floor and move your phone slowly.';
+ const el=$('scanText');if(el.textContent!==t)el.textContent=t;}
+function drawScan(){let n=0;for(const q of world.floor.values()){if(++n>250)break;R.glow([q.x,floorY+.01,q.z],.03,'#5ac4ff',.6);}
+ n=0;for(const q of world.block.values()){if(++n>250)break;R.glow([q.x,floorY+.05,q.z],.04,'#ff7a1a',.7);}
+ const m=room.reticle;if(!m)return;const col=scanReady()?'#8dffb0':'#ffb070';
+ for(let i=0;i<32;i++){const a=i/32*TAU;R.glow(M.point(m,[Math.cos(a)*.18,.01,Math.sin(a)*.18]),.035,col,1);}R.glow(M.point(m,[0,.01,0]),.05,col,1);}
+function openRift(){if(!scanReady())return;const m=room.reticle;$('scan').hidden=true;begin();
+ const at=m&&m[5]>.85?[m[12],floorY+.1,m[14]]:V.add(eye,[fwd()[0]*2,floorY+.1-eye[1],fwd()[2]*2]);burst(at,'#a060ff',60,2.5,.16,-1);sfx.roar();}
+async function startXR(){if(starting||xr)return;starting=true;unlock();const gl=R.gl;let s=null;try{
+  s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['hit-test','plane-detection','dom-overlay'],domOverlay:{root:$('app')}});
+  let ended=false;s.addEventListener('end',()=>{ended=true;if(xr!==s)return;xr=null;cv.style.visibility='';gl.bindFramebuffer(gl.FRAMEBUFFER,null);eye=[0,1.5,0];clearRoom();$('scan').hidden=true;$('handState').textContent='';if(mode==='play'||mode==='scan')menu();});
   await gl.makeXRCompatible();const layer=new XRWebGLLayer(s,gl);s.updateRenderState({baseLayer:layer});const space=await s.requestReferenceSpace('local-floor');
-  stopCamera();xr=s;cv.style.visibility='hidden';let lt=0,started=false;
-  s.addEventListener('end',()=>{xr=null;cv.style.visibility='';gl.bindFramebuffer(gl.FRAMEBUFFER,null);eye=[0,1.5,0];if(mode==='play')menu();});
-  s.addEventListener('select',()=>{if(mode==='play')window.__powers?window.__powers.cast(0):fire(fwd());});
+  if(ended)throw new Error('session ended');
+  stopCamera();reset();clearRoom();xr=s;lastXR=true;swarm=false;mode='scan';cv.style.visibility='hidden';show(null);$('info').hidden=true;$('hud').hidden=true;$('scan').hidden=false;$('msg').textContent='';
+  $('handState').textContent='Pick a power, then tap the room to cast';
+  room.hit='pending';room.next=0;room.since=performance.now();let source=null;
+  (async()=>{try{const viewer=await s.requestReferenceSpace('viewer');source=await s.requestHitTestSource({space:viewer});room.hit='on';}catch(e){room.hit='none';}})();
+  if(space.addEventListener)space.addEventListener('reset',clearRoom);
+  s.addEventListener('select',()=>{if(mode==='scan')openRift();else if(mode==='play')window.__powers?window.__powers.cast(0):fire(fwd());});
+  let lt=0;
   const loop=(t,fr)=>{s.requestAnimationFrame(loop);const pose=fr.getViewerPose(space);if(!pose)return;const dt=Math.min(.05,(t-lt)/1000||.016);lt=t;
    const view0=pose.views[0];camM=Array.from(view0.transform.matrix);proj=Array.from(view0.projectionMatrix);eye=[camM[12],camM[13],camM[14]];
-   if(!started){started=true;begin();}
+   room.reticle=null;if(source){const hit=fr.getHitTestResults(source)[0],hp=hit&&hit.getPose(space);if(hp){room.reticle=Array.from(hp.transform.matrix);noteHit(room.reticle);}}
+   if(t>=room.next){room.next=t+300;try{if(fr.detectedPlanes)room.planes=readPlanes(fr,space);}catch(e){}mapRoom();}
+   window.__powers&&window.__powers.frame();
+   if(mode==='scan'){T+=dt;scanText();}
    if(mode==='play'&&!paused){update(dt);hud();}
    gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-   for(const v of pose.views){const vp=layer.getViewport(v);gl.viewport(vp.x,vp.y,vp.width,vp.height);R.begin({proj:Array.from(v.projectionMatrix),view:Array.from(v.transform.inverse.matrix),eye,time:T});scene();R.end();}
+   for(const v of pose.views){const vp=layer.getViewport(v);gl.viewport(vp.x,vp.y,vp.width,vp.height);R.begin({proj:Array.from(v.projectionMatrix),view:Array.from(v.transform.inverse.matrix),eye,time:T});mode==='scan'?drawScan():scene();R.end();}
    overlay();};
   s.requestAnimationFrame(loop);
- }catch(e){xr=null;$('msg').textContent='Room-locked AR could not start on this device. Use "Start AR battle" instead.';}}
+ }catch(e){xr=null;if(s)s.end().catch(()=>{});menu();$('msg').textContent='Walk-around AR could not start on this device. Use "Start AR battle" instead.';}
+ finally{starting=false;}}
+/* taps on buttons must not also count as a tap on the room */
+$('app').addEventListener('beforexrselect',e=>{if(e.target.closest&&e.target.closest('button,#stick,.screen'))e.preventDefault();});
 
 /* ---- input ---- */
 let drag=null;
@@ -304,14 +366,14 @@ addEventListener('keydown',e=>{if(e.code==='Space'&&mode==='play'){e.preventDefa
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play'){paused=true;holding=false;show('paused');}});
 const click=(id,fn)=>$(id).addEventListener('click',()=>{unlock();fn();});
-click('startAR',()=>{swarm=false;startCamera();});click('swarm',()=>{swarm=true;startCamera().then(()=>{if(!video.srcObject)begin();});});click('startXR',startXR);click('startV',()=>{swarm=false;stopCamera();begin();});click('best',()=>{swarm=false;stopCamera();view(0);});
+click('scanCancel',()=>{if(xr)xr.end().catch(()=>{});});click('startAR',()=>{lastXR=false;swarm=false;startCamera();});click('swarm',()=>{lastXR=false;swarm=true;startCamera().then(()=>{if(!video.srcObject)begin();});});click('startXR',startXR);click('startV',()=>{lastXR=false;swarm=false;stopCamera();begin();});click('best',()=>{lastXR=false;swarm=false;stopCamera();view(0);});
 click('prev',()=>view(viewIdx-1));click('next',()=>view(viewIdx+1));click('back',menu);click('fight',()=>begin(ORDER[viewIdx]));
 click('pause',()=>{paused=true;show('paused');});click('resume',()=>{paused=false;show(null);});click('quit',()=>{if(xr)xr.end().catch(()=>{});stopCamera();menu();});
 click('recenter',recentre);
 const sk=$('stick'),knob=sk.firstElementChild;
 const stickMove=e=>{if(e.pointerId!==stick.id)return;const r=sk.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}stick.x=x;stick.y=y;knob.style.transform=`translate(${x*30}px,${y*30}px)`;};
 sk.addEventListener('pointerdown',e=>{e.preventDefault();stick.id=e.pointerId;sk.setPointerCapture(e.pointerId);stickMove(e);});sk.addEventListener('pointermove',stickMove);
-for(const ev of['pointerup','pointercancel','lostpointercapture'])sk.addEventListener(ev,()=>{stick.id=null;stick.x=stick.y=0;knob.style.transform='';});click('again',()=>begin(practice?ORDER[viewIdx]:null));click('toMenu',()=>{stopCamera();menu();});
+for(const ev of['pointerup','pointercancel','lostpointercapture'])sk.addEventListener(ev,()=>{stick.id=null;stick.x=stick.y=0;knob.style.transform='';});click('again',()=>{if(lastXR&&!practice)startXR();else begin(practice?ORDER[viewIdx]:null);});click('toMenu',()=>{stopCamera();menu();});
 click('endless',()=>{S.endless=true;S.wave=WAVES.length;S.hp=100;mode='play';show(null);$('hud').hidden=false;queue=[];nextWave();});
 try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);}catch(e){$('msg').textContent=e.message;}
 window.__game={foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,

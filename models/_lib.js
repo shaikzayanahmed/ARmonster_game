@@ -36,6 +36,15 @@ const L = (() => {
   function step(u,d,E,lift){u-=Math.floor(u);
     if(u<d)return[E*(.5-u/d),0];
     const t=(u-d)/(1-d);return[E*(ease(t)-.5),lift*Math.sin(Math.PI*Math.pow(t,.8))];}
+  /* keeps a foot on its ground target while the body moves and pitches. hip: [y,z] leg pivot in body space;
+     tgt: [y,z] of the foot relative to the body's rest origin; w blends the result (1 = planted) */
+  function plant(body,leg,shin,hip,knee,foot,tgt,dir,w=1){
+    const th=body.rot[0],c=Math.cos(th),n=Math.sin(th),oy=body.pos[1]-body.rest.pos[1],oz=body.pos[2]-body.rest.pos[2];
+    const y=tgt[0]-oy-(hip[0]*c-hip[1]*n), z=tgt[1]-oz-(hip[0]*n+hip[1]*c);
+    const a=leg.rot[0],b=shin.rot[0];
+    ik(leg,shin,knee,foot,z*c-y*n,y*c+z*n,dir);
+    leg.rot[0]=a+(leg.rot[0]-a)*w;shin.rot[0]=b+(shin.rot[0]-b)*w;
+  }
   /* shared biped gait + attacks. style slam | slash | hammer. c: {h,hip,thigh,ankle,heavy} */
   function walk(P,s,style,c){
     const m=s.move,w=s.walk,a=s.attack,hv=c.heavy??.5,u=w/P2,A=atk(a),F=atk(a,.04),{o:hit,w:wob}=flinch(s.hit);
@@ -76,5 +85,5 @@ const L = (() => {
     if(style==='hammer'){P.armR.rot[0]+=A.k(-2.85,-.65)+A.imp*.1;P.foreR.rot[0]+=F.k(-.7,.1);P.armL.rot[0]+=F.k(-1.1,.2);
       P.torso.rot[0]+=A.k(-.34,.55);P.torso.rot[1]+=A.k(-.45,.35);P.head.rot[1]+=A.k(.35,-.25);P.head.rot[0]+=A.k(.15,-.35);}
   }
-  return{P2,mirror,ease,cl,lerp,atk,flinch,ik,step,horn,slab,biped,walk};
+  return{P2,mirror,ease,cl,lerp,atk,flinch,ik,step,plant,horn,slab,biped,walk};
 })();
