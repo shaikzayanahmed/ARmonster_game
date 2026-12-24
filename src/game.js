@@ -102,10 +102,10 @@ function mapRoom(){const flat=room.planes.filter(p=>p.flat&&p.y<eye[1]-.6&&p.y>e
   else if(p.low<floorY+1.2)fillOutline(p.pts,world.block);}
  /* where the player is standing is free by definition */
  for(const[k,o]of world.block)if(Math.hypot(o.x-eye[0],o.z-eye[2])<.3)world.block.delete(k);}
-function findSpawn(rad,boss){const spread=boss?.25:S.wave<3?.7:S.wave<6?1.4:2.6,h=heading();let best=null,bs=-1e9;
+function findSpawn(rad,boss){const spread=boss?.25:S.wave<3?1.6:Math.PI,h=heading();let best=null,bs=-1e9;
  for(let i=0;i<40;i++){const a=h+rand(-spread,spread),r=boss?rand(6.5,8):xr?rand(2,4.8):rand(3.2,6);
   const x=eye[0]+Math.sin(a)*r,z=eye[2]-Math.cos(a)*r;let score=Math.random();
-  for(const f of foes){const g=Math.hypot(x-f.p[0],z-f.p[2])-(rad+f.r);if(g<.4)score-=3*(.4-g);}
+  for(const f of foes){const g=Math.hypot(x-f.p[0],z-f.p[2])-(rad+f.r);if(g<.4)score-=3*(.4-g);const da=Math.atan2(x-eye[0],z-eye[2])-Math.atan2(f.p[0]-eye[0],f.p[2]-eye[2]);if(Math.cos(da)>.82)score-=1.5;}
   for(const o of world.block.values())if(Math.hypot(x-o.x,z-o.z)<rad+.2)score-=4;
   /* not behind a wall or sofa */
   if(world.block.size)for(let t=.5;t<r;t+=.3)if(world.block.has(cell(eye[0]+Math.sin(a)*t,eye[2]-Math.cos(a)*t))){score-=3;break;}
