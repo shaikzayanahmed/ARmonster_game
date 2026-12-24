@@ -37,7 +37,7 @@ function orient(e,abs){if(e.beta==null||e.gamma==null)return;const has=e.alpha!=
  if(!abs&&!has&&sensor==='compass')return;
  const d=Math.PI/180,o=(screen.orientation&&screen.orientation.angle||window.orientation||0)*d;
  gyro=M.mul(M.mul(M.mul(M.mul(rotY((has?e.alpha:0)*d),rotX(e.beta*d)),rotZ(-e.gamma*d)),rotX(-Math.PI/2)),rotZ(-o));
- const kind=abs?'compass':has?'gyro':'tilt';if(kind!==sensor){const first=sensor==='none';sensor=kind;sensorChip();if(first){gyroSeen=true;recentre();}}}
+ const kind=abs?'compass':has?'gyro':'tilt';if(kind!==sensor){const first=sensor==='none';sensor=kind;sensorChip();if(first){gyroSeen=true;recentre();}else if(kind!=='tilt')yawOff=Math.atan2(camM[8],camM[10])-Math.atan2(gyro[8],gyro[10]);}}
 addEventListener('deviceorientation',e=>orient(e,false));
 addEventListener('deviceorientationabsolute',e=>orient(e,true));
 /* step detection: each footstep moves the player about 0.6 m the way they face */
