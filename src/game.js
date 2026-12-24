@@ -185,6 +185,7 @@ function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4)
     if(f.phase%2){const n=foes.filter(x=>x.id==='void_spawn'&&!x.dead).length;for(let i=0;i<Math.min(3,5-n);i++){const c=corePos(f);spawn('void_spawn',[c[0]+side[0]*(i-1)*1.4+dir[0],floorY,c[2]+side[2]*(i-1)*1.4+dir[2]],true);}banner('The Titan summons');}
     else{bolt(V.add(corePos(f),V.mul(dir,1.2)),.75,'#ff40ff',35,.6,7,.2);banner('VOID COLLAPSE','Shoot the orb before it reaches you');sfx.roar();}}break;}
  }
+ if(!d.boss){if(dist<3.5||f.hp<f.max)f.awake=true;if(!f.awake){mv=0;sm=0;f.attack=0;f.pt=0;}}
  if(f.attack){const prev=f.attack;f.attack+=dt/f.dur;if(!f.done&&f.attack>=.7){f.done=true;f.fn();}if(f.attack>=1){f.attack=0;f.cd=rand(1.6,3.2)*(d.boss?.8:1);}mv*=.15;sm*=.15;}
  const slow=f.hit>.5?.35:1,chase=mv>0&&dist>7&&!d.boss?1.9:1,sp=d.spd*slow*chase;
  /* momentum: enemies accelerate toward where they want to go; knockback decays the same way */
@@ -197,7 +198,7 @@ function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4)
   /* slide around the obstacle, and try the other way if that gets no closer */
   if(nx||nz){const l=Math.hypot(nx,nz)||1;f.slide=f.slide||f.side;f.p[0]-=nz/l*f.slide*sp*dt;f.p[2]+=nx/l*f.slide*sp*dt;
    f.stuck=(f.stuck||0)+dt;if(!(dist>f.near-.3)){f.near=dist;f.stuck=0;}else if(f.stuck>2.5){f.slide*=-1;f.stuck=0;f.near=dist;}}}
- if(dist>16&&!d.boss){f.p=findSpawn(f.r,false);f.born=0;f.vx=f.vz=0;}
+ if(dist>30&&!d.boss){f.p=findSpawn(f.r,false);f.born=0;f.vx=f.vz=0;}
  const real=Math.hypot(f.vx,f.vz);f.move+=(Math.min(1,real/(d.spd*.8))-f.move)*Math.min(1,dt*6);f.walk+=dt*Math.max(real*4.2/Math.max(.6,f.def.height*.55),f.move*2);
  for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-o.p[0],z=f.p[2]-o.p[2],l=Math.hypot(x,z),m=(f.r+o.r)*.9;if(l<m&&l>.001){const w=o.mass/(f.mass+o.mass);f.p[0]+=x/l*(m-l)*w;f.p[2]+=z/l*(m-l)*w;}}}
 
