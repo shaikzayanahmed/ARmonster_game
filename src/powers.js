@@ -91,7 +91,11 @@ function track(){const v=$('cam'),now=performance.now();
  const vw=v.videoWidth,vh=v.videoHeight,W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh);
  const h=analyse(lm,vw/vh,now);hand.on=true;hand.x=h.cx*vw*sc-(vw*sc-W)/2;hand.y=h.cy*vh*sc-(vh*sc-H)/2;hand.lm=lm.map(p=>[p.x*vw*sc-(vw*sc-W)/2,p.y*vh*sc-(vh*sc-H)/2]);
  const state=gesture(h,now);status(state==='push'?'Cast!':hand.fist?'Charging '+Math.round(hand.charge*100)+'%: push to release':P[sel].n+': make a fist to charge');}
-function overlay(g){if(!hand.on||!hand.lm)return;g.fillStyle=P[sel].c;g.globalAlpha=.8;for(const[x,y]of hand.lm){g.beginPath();g.arc(x,y,3,0,6.283);g.fill();}g.globalAlpha=1;}
+function overlay(g){if(!hand.on||!hand.lm||!v.videoWidth)return;const L=hand.lm,vw=v.videoWidth,vh=v.videoHeight,W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),s=Math.hypot(L[9][0]-L[0][0],L[9][1]-L[0][1]),p=new Path2D();
+ for(const [a,b,r] of [[0,1,.25],[1,2,.2],[2,3,.17],[3,4,.15],[0,5,.3],[0,9,.35],[0,13,.3],[0,17,.25],[5,9,.25],[9,13,.25],[13,17,.22],[5,6,.17],[6,7,.15],[7,8,.14],[9,10,.17],[10,11,.15],[11,12,.14],[13,14,.17],[14,15,.15],[15,16,.14],[17,18,.15],[18,19,.14],[19,20,.13]])
+  for(let i=0;i<=8;i++){const x=L[a][0]+(L[b][0]-L[a][0])*i/8,y=L[a][1]+(L[b][1]-L[a][1])*i/8;p.moveTo(x+s*r,y);p.arc(x,y,s*r,0,6.283);}
+ g.save();g.clip(p);g.drawImage(v,(W-vw*sc)/2,(H-vh*sc)/2,vw*sc,vh*sc);g.restore();
+ if(hand.fist){g.strokeStyle=P[sel].c;g.lineWidth=4;g.beginPath();g.arc(hand.x,hand.y,s*(.3+hand.charge*.4),0,6.283);g.stroke();}}
 function reset(){ready=[0,0,0,0,0];bombs=[];arcs=[];rings=[];hand.fist=false;hand.charge=0;hand.on=false;bar();}
 let tick=0;function frame(){track();if(++tick%6===0)bar();}
 window.__powers={update,render,overlay,frame,reset,cast,select,selected:()=>sel,_gesture:(h,t)=>gesture(h,t),_analyse:analyse,hand};
