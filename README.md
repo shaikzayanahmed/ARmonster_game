@@ -1,0 +1,11 @@
+# Elemental Rift
+
+Mobile AR magic combat game with ten 3D enemies built from code.
+
+**Play:** https://shaikzayanahmed.github.io/armonster_game/ (after GitHub Pages is enabled)
+
+## Files
+- `index.html` is the whole game.
+- `src/` holds the renderer, game logic and page layout.
+- `models/` holds the enemy models.
+- `node build.js` rebuilds into `dist/`. Copy `dist/index.html` over `index.html` to publish.

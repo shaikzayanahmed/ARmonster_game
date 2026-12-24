@@ -1,0 +1,63 @@
+<title>Elemental Rift</title>
+<meta name="claude:search" content="A mobile AR magic combat game. Aim your phone, tap to fire arcane blasts and survive waves of ten 3D dark fantasy monsters, ending with a dragon and the Void Titan. Includes a bestiary to view each creature.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#0d0f18;--fg:#efe9dc;--dim:#a9a6b8;--gold:#e9c77b;--arc:#8fdcff;--hp:#ff4d5e;--panel:rgba(14,15,26,.82);color-scheme:dark}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{position:absolute;inset:0;overflow:hidden}
+[hidden]{display:none!important}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#gl,#fx{touch-action:none}
+h1{font:700 clamp(34px,11vw,58px)/1 Cinzel,Georgia,serif;color:var(--gold);letter-spacing:.04em;margin:0;text-shadow:0 0 30px rgba(143,100,255,.55)}
+h2{font:700 24px Cinzel,Georgia,serif;color:var(--gold);margin:0}
+p{margin:0;max-width:34em}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;text-align:center;overflow:auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:radial-gradient(ellipse at 50% 30%,rgba(58,34,104,.55),rgba(10,11,19,.93) 70%)}
+button{font:600 15px system-ui,sans-serif;color:var(--fg);background:var(--panel);border:1px solid rgba(233,199,123,.45);border-radius:8px;padding:12px 18px;min-height:46px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
+.main{background:linear-gradient(#f4d995,#c99c48);color:#1d1204;border:0;font-size:17px;width:min(300px,100%)}
+.alt{width:min(300px,100%)}
+.dim{color:var(--dim);font-size:13px}
+#hud{position:absolute;inset:0;pointer-events:none;padding:max(10px,env(safe-area-inset-top,0px)) 12px 12px}
+#hud button{pointer-events:auto}
+#top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.bar{height:10px;border-radius:5px;background:rgba(0,0,0,.6);overflow:hidden;border:1px solid rgba(255,255,255,.25)}
+.bar i{display:block;height:100%;width:100%;background:var(--hp);transition:width .15s}
+#hpbox{width:44%;font-size:12px;font-weight:700;text-shadow:0 1px 3px #000}
+#wave{text-align:right;font:700 15px Cinzel,Georgia,serif;text-shadow:0 1px 4px #000}
+#wave span{display:block;font:600 12px system-ui;color:var(--dim)}
+#pause{min-height:36px;padding:4px 12px;margin-top:6px;font-size:13px}
+#boss{margin:8px auto 0;width:84%;text-align:center;font:700 14px Cinzel,serif;color:var(--gold);text-shadow:0 1px 4px #000}
+#boss i{background:linear-gradient(90deg,#a32cff,#ff6a1a)}
+#banner{position:absolute;left:0;right:0;top:24%;text-align:center;font:700 28px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 0 18px #000,0 0 30px #7a3cff;transition:opacity .4s;padding:0 16px}
+#banner small{display:block;font:500 14px system-ui;color:var(--fg);margin-top:6px}
+#blast{position:absolute;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:92px;height:92px;border-radius:50%;border:2px solid var(--arc);background:radial-gradient(circle,#dff6ff 0,#4ab8ff 30%,#2a2a8a 72%);box-shadow:0 0 26px rgba(90,180,255,.7);font-weight:800;font-size:13px;text-shadow:0 1px 4px #000;touch-action:none}
+#recenter{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));font-size:13px}
+#hurt{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px #e0102a;opacity:0}
+#note{position:absolute;left:16px;right:16px;bottom:130px;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;transition:opacity .5s}
+#info{position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--panel);text-align:center}
+#info .row{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+</style>
+<div id="app">
+ <video id="cam" playsinline muted autoplay></video>
+ <canvas id="gl"></canvas><canvas id="fx"></canvas>
+ <div id="hurt"></div>
+ <div id="hud" hidden>
+  <div id="top"><div id="hpbox">HEALTH <span id="hpn">100</span><div class="bar"><i id="hp"></i></div></div>
+   <div id="wave">Wave 1<span>0 slain</span><button id="pause">Pause</button></div></div>
+  <div id="boss" hidden><div></div><div class="bar"><i></i></div></div>
+  <div id="banner"></div><div id="note"></div>
+  <button id="recenter">Recentre</button><button id="blast">BLAST</button>
+ </div>
+ <div class="screen" id="menu">
+  <h1>ELEMENTAL<br>RIFT</h1>
+  <p>Monsters are tearing into your room. Turn with your phone to find them, then blast them.</p>
+  <button class="main" id="startAR">Start AR battle</button>
+  <button class="alt" id="startXR" hidden>Start room-locked AR (walk around)</button>
+  <button class="alt" id="startV">Play without camera</button>
+  <button class="alt" id="best">Bestiary: see all 10 enemies</button>
+  <p class="dim" id="msg">For camera and motion AR, open this in Chrome or Safari on your phone. Stand in a clear space and stay aware of your surroundings.</p>
+ </div>
+ <div class="screen" id="paused" hidden><h2>Paused</h2><button class="main" id="resume">Resume</button><button class="alt" id="quit">Quit to menu</button></div>
+ <div class="screen" id="over" hidden><h2 id="overT"></h2><p id="overP"></p><button class="main" id="again">Play again</button><button class="alt" id="endless" hidden>Continue in endless mode</button><button class="alt" id="toMenu">Menu</button></div>
+ <div id="info" hidden><h2 id="iname"></h2><p class="dim" id="idesc" style="margin:4px auto 0"></p><div class="row"><button id="prev">Previous</button><button id="fight">Fight it</button><button id="next">Next</button><button id="back">Menu</button></div></div>
+</div>
