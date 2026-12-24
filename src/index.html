@@ -31,7 +31,11 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
 #banner{position:absolute;left:0;right:0;top:24%;text-align:center;font:700 28px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 0 18px #000,0 0 30px #7a3cff;transition:opacity .4s;padding:0 16px}
 #banner small{display:block;font:500 14px system-ui;color:var(--fg);margin-top:6px}
 #blast{position:absolute;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:92px;height:92px;border-radius:50%;border:2px solid var(--arc);background:radial-gradient(circle,#dff6ff 0,#4ab8ff 30%,#2a2a8a 72%);box-shadow:0 0 26px rgba(90,180,255,.7);font-weight:800;font-size:13px;text-shadow:0 1px 4px #000;touch-action:none}
-#recenter{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));font-size:13px}
+#recenter{position:absolute;left:12px;top:calc(62px + env(safe-area-inset-top,0px));font-size:12px;min-height:34px;padding:4px 10px}
+#sense{position:absolute;left:12px;top:calc(102px + env(safe-area-inset-top,0px));font-size:11px;background:var(--panel);border-radius:10px;padding:2px 8px;color:#ffb070}
+#sense[data-ok=true]{color:#8dffb0}
+#stick{position:absolute;left:22px;bottom:calc(30px + env(safe-area-inset-bottom,0px));width:108px;height:108px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,12,24,.35);pointer-events:auto;touch-action:none}
+#stick i{position:absolute;left:31px;top:31px;width:42px;height:42px;border-radius:50%;background:rgba(220,240,255,.75)}
 #hurt{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px #e0102a;opacity:0}
 #note{position:absolute;left:16px;right:16px;bottom:130px;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;transition:opacity .5s}
 #info{position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--panel);text-align:center}
@@ -46,7 +50,7 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
    <div id="wave">Wave 1<span>0 slain</span><button id="pause">Pause</button></div></div>
   <div id="boss" hidden><div></div><div class="bar"><i></i></div></div>
   <div id="banner"></div><div id="note"></div>
-  <button id="recenter">Recentre</button><button id="blast">BLAST</button>
+  <button id="recenter">Recentre</button><div id="sense"></div><div id="stick"><i></i></div><button id="blast">BLAST</button>
  </div>
  <div class="screen" id="menu">
   <h1>ELEMENTAL<br>RIFT</h1>

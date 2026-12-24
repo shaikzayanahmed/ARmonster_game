@@ -32,7 +32,11 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
 #banner{position:absolute;left:0;right:0;top:24%;text-align:center;font:700 28px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 0 18px #000,0 0 30px #7a3cff;transition:opacity .4s;padding:0 16px}
 #banner small{display:block;font:500 14px system-ui;color:var(--fg);margin-top:6px}
 #blast{position:absolute;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:92px;height:92px;border-radius:50%;border:2px solid var(--arc);background:radial-gradient(circle,#dff6ff 0,#4ab8ff 30%,#2a2a8a 72%);box-shadow:0 0 26px rgba(90,180,255,.7);font-weight:800;font-size:13px;text-shadow:0 1px 4px #000;touch-action:none}
-#recenter{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));font-size:13px}
+#recenter{position:absolute;left:12px;top:calc(62px + env(safe-area-inset-top,0px));font-size:12px;min-height:34px;padding:4px 10px}
+#sense{position:absolute;left:12px;top:calc(102px + env(safe-area-inset-top,0px));font-size:11px;background:var(--panel);border-radius:10px;padding:2px 8px;color:#ffb070}
+#sense[data-ok=true]{color:#8dffb0}
+#stick{position:absolute;left:22px;bottom:calc(30px + env(safe-area-inset-bottom,0px));width:108px;height:108px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,12,24,.35);pointer-events:auto;touch-action:none}
+#stick i{position:absolute;left:31px;top:31px;width:42px;height:42px;border-radius:50%;background:rgba(220,240,255,.75)}
 #hurt{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px #e0102a;opacity:0}
 #note{position:absolute;left:16px;right:16px;bottom:130px;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;transition:opacity .5s}
 #info{position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--panel);text-align:center}
@@ -47,7 +51,7 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
    <div id="wave">Wave 1<span>0 slain</span><button id="pause">Pause</button></div></div>
   <div id="boss" hidden><div></div><div class="bar"><i></i></div></div>
   <div id="banner"></div><div id="note"></div>
-  <button id="recenter">Recentre</button><button id="blast">BLAST</button>
+  <button id="recenter">Recentre</button><div id="sense"></div><div id="stick"><i></i></div><button id="blast">BLAST</button>
  </div>
  <div class="screen" id="menu">
   <h1>ELEMENTAL<br>RIFT</h1>
@@ -602,11 +606,29 @@ let W=1,H=1,DPR=1,gyro=null,gyroSeen=false,yawOff=0,pitchOff=0,camM=M.id(),proj=
 const rotX=a=>[1,0,0,0,0,Math.cos(a),Math.sin(a),0,0,-Math.sin(a),Math.cos(a),0,0,0,0,1];
 const rotY=a=>[Math.cos(a),0,-Math.sin(a),0,0,1,0,0,Math.sin(a),0,Math.cos(a),0,0,0,0,1];
 const rotZ=a=>[Math.cos(a),Math.sin(a),0,0,-Math.sin(a),Math.cos(a),0,0,0,0,1,0,0,0,0,1];
-addEventListener('deviceorientation',e=>{if(e.alpha==null)return;const d=Math.PI/180,o=(screen.orientation&&screen.orientation.angle||window.orientation||0)*d;
- gyro=M.mul(M.mul(M.mul(M.mul(rotY(e.alpha*d),rotX(e.beta*d)),rotZ(-e.gamma*d)),rotX(-Math.PI/2)),rotZ(-o));
- if(!gyroSeen){gyroSeen=true;recentre();}});
-function recentre(){if(gyro){yawOff=-Math.atan2(gyro[8],gyro[10]);pitchOff=0;}else{yawOff=0;pitchOff=0;}}
-function updateCam(){ if(gyro){const m=M.mul(rotY(yawOff),gyro);camM=M.mul(m,rotX(pitchOff));}else camM=M.mul(rotY(yawOff),rotX(pitchOff-.06));
+/* sensors: full gyro, else compass orientation, else tilt only (phones without a gyroscope) */
+let sensor='none',lastRel=0,walkDist=0,stepBase=9.81,stepAt=0,stepHigh=false;
+function orient(e,abs){if(e.beta==null||e.gamma==null)return;const has=e.alpha!=null;
+ if(abs&&(performance.now()-lastRel<600||!has))return;if(!abs&&has)lastRel=performance.now();
+ if(!abs&&!has&&sensor==='compass')return;
+ const d=Math.PI/180,o=(screen.orientation&&screen.orientation.angle||window.orientation||0)*d;
+ gyro=M.mul(M.mul(M.mul(M.mul(rotY((has?e.alpha:0)*d),rotX(e.beta*d)),rotZ(-e.gamma*d)),rotX(-Math.PI/2)),rotZ(-o));
+ const kind=abs?'compass':has?'gyro':'tilt';if(kind!==sensor){const first=sensor==='none';sensor=kind;sensorChip();if(first){gyroSeen=true;recentre();}}}
+addEventListener('deviceorientation',e=>orient(e,false));
+addEventListener('deviceorientationabsolute',e=>orient(e,true));
+/* step detection: each footstep moves the player about 0.6 m the way they face */
+addEventListener('devicemotion',e=>{const a=e.accelerationIncludingGravity;if(!a||a.x==null||mode!=='play'||paused||xr)return;
+ const m=Math.hypot(a.x,a.y,a.z),now=performance.now();stepBase+=(m-stepBase)*.04;
+ const r=e.rotationRate,turning=r&&Math.hypot(r.alpha||0,r.beta||0,r.gamma||0)>120;
+ if(!stepHigh&&m-stepBase>1.6&&now-stepAt>340&&!turning){stepHigh=true;stepAt=now;walkDist=Math.min(1.2,walkDist+.6);}else if(m-stepBase<.4)stepHigh=false;});
+function sensorChip(){const el=$('sense');el.textContent={gyro:'Gyro on',compass:'Compass aim',tilt:'No gyro: tilt, swipe to turn',none:'No motion data: swipe to turn'}[sensor];el.dataset.ok=sensor==='gyro'||sensor==='compass';}
+/* player movement: footsteps plus thumb stick */
+const stick={x:0,y:0,id:null};
+function movePlayer(dt){if(xr)return;const f=fwd(),l=Math.hypot(f[0],f[2])||1,fx_=f[0]/l,fz=f[2]/l;let mx=0,mz=0;
+ const st=Math.min(walkDist,1.6*dt);walkDist-=st;mx+=fx_*st;mz+=fz*st;
+ mx+=(fx_*-stick.y-fz*stick.x)*2*dt;mz+=(fz*-stick.y+fx_*stick.x)*2*dt;eye[0]+=mx;eye[2]+=mz;}
+function recentre(){if(gyro&&sensor!=='tilt'){yawOff=-Math.atan2(gyro[8],gyro[10]);pitchOff=0;}else{yawOff=0;pitchOff=0;}}
+function updateCam(){ if(sensor==='tilt'&&gyro){camM=M.mul(rotY(yawOff),gyro);}else if(gyro){const m=M.mul(rotY(yawOff),gyro);camM=M.mul(m,rotX(pitchOff));}else camM=M.mul(rotY(yawOff),rotX(pitchOff-.06));
  camM=camM.slice();camM[12]=eye[0];camM[13]=eye[1];camM[14]=eye[2];
  const asp=W/H,fov=asp<1?1.15:.85;proj=M.persp(fov,asp,.05,100);}
 const fwd=()=>V.norm([-camM[8],-camM[9],-camM[10]]);
@@ -756,7 +778,7 @@ function frame(now){requestAnimationFrame(frame);if(xr)return;const dt=Math.min(
   R.pose(viewInst,{t:viewT,move:viewT%6<3?.8:0,walk:viewT*4,attack:viewT%6>4?(viewT%6-4)/2:0,hit:0,fly:0});
   R.shadow([0,0,0],def.radius*1.6,.6);R.draw(viewInst,M.trs([0,0,0],[0,viewT*.6,0],[1,1,1]));R.end();overlay();return;}
  updateCam();
- if(mode==='play'&&!paused){update(dt);hud();}
+ if(mode==='play'&&!paused){movePlayer(dt);updateCam();update(dt);hud();}
  gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const sm=camM.slice();if(shake>0){sm[12]+=rand(-1,1)*shake*.06;sm[13]+=rand(-1,1)*shake*.06;}
  R.begin({proj,view:M.rigidInv(sm),eye,time:T});
@@ -767,10 +789,10 @@ function arena(){for(let r=2;r<=10;r+=2){const n=r*9;for(let i=0;i<n;i++){const 
 /* ---- flow ---- */
 let viewInst=null;
 function show(id){for(const s of['menu','paused','over'])$(s).hidden=s!==id;}
-function reset(){foes=[];shots=[];bolts=[];parts=[];clouds=[];nums=[];queue=[];waveT=0;hurtA=0;shake=0;paused=false;holding=false;S={hp:100,wave:0,kills:0,endless:false};$('boss').hidden=true;$('hurt').style.opacity=0;}
-function begin(solo){reset();practice=!!solo;mode='play';show(null);$('info').hidden=true;$('hud').hidden=false;$('recenter').hidden=!!xr;recentre();
+function reset(){eye=[0,1.5,0];walkDist=0;stick.x=stick.y=0;foes=[];shots=[];bolts=[];parts=[];clouds=[];nums=[];queue=[];waveT=0;hurtA=0;shake=0;paused=false;holding=false;S={hp:100,wave:0,kills:0,endless:false};$('boss').hidden=true;$('hurt').style.opacity=0;}
+function begin(solo){reset();practice=!!solo;mode='play';show(null);$('info').hidden=true;$('hud').hidden=false;$('recenter').hidden=!!xr;$('stick').hidden=!!xr;sensorChip();$('sense').hidden=!!xr;recentre();
  if(solo){S.wave=WAVES.length+1;updateCam();spawn(solo);}else{waveT=1.2;}
- const n=$('note');n.textContent=xr?'Walk around. Aim with the centre of your screen.':gyroSeen?'Turn your body to find enemies. Edge arrows show where they are.':'No motion sensor detected: drag to look around, tap to blast.';n.style.opacity=1;setTimeout(()=>n.style.opacity=0,5000);}
+ const n=$('note');n.textContent=xr?'Walk around. Aim with the centre of your screen.':'Turn your phone to aim. Walk, or use the left stick, to move.';n.style.opacity=1;setTimeout(()=>n.style.opacity=0,5000);}
 function end(win){mode='over';holding=false;$('hud').hidden=true;$('hurt').style.opacity=0;show('over');
  $('overT').textContent=win?(practice?'Creature defeated':'The rift is sealed'):'You fell';
  $('overP').textContent=win?(practice?'You beat it.':'All nine waves cleared with '+S.kills+' kills.'):'Wave '+(practice?'practice':S.wave)+', '+S.kills+' slain. Shoot down bolts and watch the edge arrows.';
@@ -813,7 +835,7 @@ async function startXR(){unlock();const gl=R.gl;try{
 let drag=null;
 fx.addEventListener('pointerdown',e=>{if(xr)return;drag={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,moved:false};fx.setPointerCapture(e.pointerId);});
 fx.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.lx,dy=e.clientY-drag.ly;drag.lx=e.clientX;drag.ly=e.clientY;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>10)drag.moved=true;
- if(drag.moved){yawOff+=dx*.006;pitchOff=clamp(pitchOff+dy*.005,-1.2,1.2);}});
+ if(drag.moved&&sensor!=='gyro'&&sensor!=='compass'){yawOff+=dx*.006;if(sensor==='none')pitchOff=clamp(pitchOff+dy*.005,-1.2,1.2);}});
 fx.addEventListener('pointerup',e=>{if(drag&&!drag.moved&&mode==='play')fire(rayAt(e.clientX,e.clientY));drag=null;});
 fx.addEventListener('pointercancel',()=>drag=null);
 const bb=$('blast');bb.addEventListener('pointerdown',e=>{e.preventDefault();unlock();bb.setPointerCapture(e.pointerId);holding=true;});
@@ -825,10 +847,14 @@ const click=(id,fn)=>$(id).addEventListener('click',()=>{unlock();fn();});
 click('startAR',startCamera);click('startXR',startXR);click('startV',()=>{stopCamera();begin();});click('best',()=>{stopCamera();view(0);});
 click('prev',()=>view(viewIdx-1));click('next',()=>view(viewIdx+1));click('back',menu);click('fight',()=>begin(ORDER[viewIdx]));
 click('pause',()=>{paused=true;show('paused');});click('resume',()=>{paused=false;show(null);});click('quit',()=>{if(xr)xr.end().catch(()=>{});stopCamera();menu();});
-click('recenter',recentre);click('again',()=>begin(practice?ORDER[viewIdx]:null));click('toMenu',()=>{stopCamera();menu();});
+click('recenter',recentre);
+const sk=$('stick'),knob=sk.firstElementChild;
+const stickMove=e=>{if(e.pointerId!==stick.id)return;const r=sk.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}stick.x=x;stick.y=y;knob.style.transform=`translate(${x*30}px,${y*30}px)`;};
+sk.addEventListener('pointerdown',e=>{e.preventDefault();stick.id=e.pointerId;sk.setPointerCapture(e.pointerId);stickMove(e);});sk.addEventListener('pointermove',stickMove);
+for(const ev of['pointerup','pointercancel','lostpointercapture'])sk.addEventListener(ev,()=>{stick.id=null;stick.x=stick.y=0;knob.style.transform='';});click('again',()=>begin(practice?ORDER[viewIdx]:null));click('toMenu',()=>{stopCamera();menu();});
 click('endless',()=>{S.endless=true;S.wave=WAVES.length;S.hp=100;mode='play';show(null);$('hud').hidden=false;queue=[];nextWave();});
 try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);}catch(e){$('msg').textContent=e.message;}
-window.__rift={S:()=>S,foes:()=>foes,spawn,fire:()=>fire(fwd()),look:y=>yawOff=y,view,begin,mode:()=>mode};
+window.__rift={eye:()=>eye,cam:()=>camM,sensor:()=>sensor,S:()=>S,foes:()=>foes,spawn,fire:()=>fire(fwd()),look:y=>yawOff=y,view,begin,mode:()=>mode};
 })();
 
 </script>
