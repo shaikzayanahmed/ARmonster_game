@@ -25,7 +25,7 @@ build(K,root){const a={color:'#8a6a45',rough:.55,metal:.35},b={color:'#3f3128',r
  F.add(K.cylinder(.03,.03,.8,8),{pos:[0,-.54,.25],rot:[1.57,0,0],...b});F.add(K.box(.22,.38,.22),{pos:[0,-.54,.72],...a});
  for(const y of[-.19,.19])F.add(K.box(.25,.04,.25),{pos:[0,-.54+y,.72],...trim});F.add(K.box(.232,.1,.1),{pos:[0,-.54,.72],...amb});
 },
-animate(P,s){walk(P,s,'hammer',.45);const g=s.attack?0:1;P.armL.rot[0]+=.05*g;P.foreL.rot[0]+=.2*g;P.armL.rot[1]-=.35*g;}});
+animate(P,s){walk(P,s,'hammer',{h:2.2,hip:1.05,thigh:.5,ankle:.06,heavy:.8});const g=s.attack?0:1;P.armL.rot[0]+=.05*g;P.foreL.rot[0]+=.2*g;P.armL.rot[1]-=.35*g;}});
 
 R.define('shadow_wraith',{height:2.0,radius:.5,core:[0,1.4,.15],color:'#a24bff',
 build(K,root){const cl={color:'#171022',rough:.95},cl2={color:'#2b1745',rough:.9},v={color:'#d79bff',emissive:1.3},bn={color:'#3a2458',rough:.6,crack:'#9a3cff',crackAmt:.4};

@@ -31,7 +31,7 @@ build(K,root){const skin={color:'#2b1c19',rough:.85,crack:'#ff5a0a',crackAmt:.75
   slab(K,sh,[0,-.4,.07],[.13,.07,.19],91,plate);
   for(let i=-1;i<=1;i++)horn(K,sh,[i*.07,-.42,.2],[i*.1,-.455,.34],.035,[0,.02,0],'#c9a477');});
 },
-animate(P,s){walk(P,s,'slam',.55);P.torso.rot[0]+=.14;P.head.rot[0]-=.1;}});
+animate(P,s){walk(P,s,'slam',{h:1.95,hip:.88,thigh:.42,ankle:.06,heavy:.6});P.torso.rot[0]+=.14;P.head.rot[0]-=.1;}});
 
 R.define('bone_reaper',{height:1.8,radius:.38,core:[0,1.22,.12],color:'#9fd8ff',
 build(K,root){const bone={color:'#b5a684',rough:.6},dark={color:'#3b3530',rough:.5,metal:.7},cloth={color:'#2a2422',rough:1};
@@ -64,7 +64,7 @@ build(K,root){const bone={color:'#b5a684',rough:.6},dark={color:'#3b3530',rough:
  F.add(K.membrane([[0,-.36,.16],[0,-.3,.4],[0,-.3,.75],[0,-.38,1.02],[0,-.45,.7],[0,-.43,.4],[0,-.42,.16]]),{color:'#9aa6ad',metal:.9,rough:.25});
  F.add(K.tube([[0,-.385,.16],[0,-.37,.6],[0,-.38,1.0]],[.012,.009,.002],5),{color:'#6fd0ff',emissive:.8});
 },
-animate(P,s){walk(P,s,'slash',.75);P.torso.rot[0]+=.18;P.head.rot[0]-=.14;P.armR.rot[0]-=.25;}});
+animate(P,s){walk(P,s,'slash',{h:1.8,hip:.93,thigh:.45,ankle:.035,heavy:.25});P.torso.rot[0]+=.18;P.head.rot[0]-=.14;P.armR.rot[0]-=.25;}});
 
 R.define('ancient_golem',{height:2.35,radius:.75,core:[0,1.45,.45],color:'#3aa8ff',
 build(K,root){const st={color:'#5d6066',rough:.95},st2={color:'#43464d',rough:.95},run={color:'#5d6066',rough:.95,crack:'#2a9dff',crackAmt:.5},glowC={color:'#7fd0ff',emissive:1.3};
@@ -91,5 +91,5 @@ build(K,root){const st={color:'#5d6066',rough:.95},st2={color:'#43464d',rough:.9
   slab(K,sh,[0,-.2,0],[.2,.23,.2],55+sx,st2);slab(K,sh,[0,-.39,.09],[.27,.12,.34],57+sx,st);
   for(let i=-1;i<=1;i++)slab(K,sh,[i*.14,-.43,.4],[.075,.06,.1],59+i,st2);});
 },
-animate(P,s){walk(P,s,'slam',.4);P.torso.rot[0]+=.1;P.hips.rot[2]+=Math.sin(s.walk)*.05*s.move;}});
+animate(P,s){walk(P,s,'slam',{h:2.35,hip:.92,thigh:.44,ankle:.085,heavy:1});P.torso.rot[0]+=.1;}});
 }
