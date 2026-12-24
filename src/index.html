@@ -37,9 +37,13 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
 #stick{position:absolute;left:22px;bottom:calc(30px + env(safe-area-inset-bottom,0px));width:108px;height:108px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,12,24,.35);pointer-events:auto;touch-action:none}
 #stick i{position:absolute;left:31px;top:31px;width:42px;height:42px;border-radius:50%;background:rgba(220,240,255,.75)}
 #hurt{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px #e0102a;opacity:0}
-#note{position:absolute;left:16px;right:16px;bottom:130px;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;transition:opacity .5s}
+#note{position:absolute;left:16px;right:16px;bottom:240px;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;transition:opacity .5s}
 #info{position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--panel);text-align:center}
 #info .row{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+#powers{position:absolute;left:8px;right:8px;bottom:calc(150px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#handState{grid-column:1/-1;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;min-height:1.4em}
+#powers button{padding:4px;min-height:40px;font-size:12px;background:linear-gradient(to top,rgba(0,0,0,.75) calc(var(--cd,0)*100%),var(--panel) 0)}
+#powers button[aria-pressed=true]{border:2px solid var(--arc);box-shadow:0 0 14px rgba(90,200,255,.8)}
 </style>
 <div id="app">
  <video id="cam" playsinline muted autoplay></video>
@@ -50,11 +54,13 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
    <div id="wave">Wave 1<span>0 slain</span><button id="pause">Pause</button></div></div>
   <div id="boss" hidden><div></div><div class="bar"><i></i></div></div>
   <div id="banner"></div><div id="note"></div>
-  <button id="recenter">Recentre</button><div id="sense"></div><div id="stick"><i></i></div><button id="blast">BLAST</button>
+  <button id="recenter">Recentre</button><div id="sense"></div><div id="stick"><i></i></div><button id="blast">CAST</button>
+  <div id="powers"><span id="handState"></span><button data-p="1" aria-pressed="true">☝ Bolt</button><button data-p="2" aria-pressed="false">✌ Bomb</button><button data-p="3" aria-pressed="false">3 Lightning</button><button data-p="4" aria-pressed="false">4 Frost</button></div>
  </div>
  <div class="screen" id="menu">
   <h1>ELEMENTAL<br>RIFT</h1>
-  <p>Monsters are tearing into your room. Turn with your phone to find them, then blast them.</p>
+  <p>Monsters are tearing into your room. Turn with your phone to find them.</p>
+  <p class="dim"><b>Hand powers:</b> hold up 1 to 4 fingers to pick a power. Make a fist to charge it, then push your hand forward to release. Hold the phone in your other hand.</p>
   <button class="main" id="startAR">Start AR battle</button>
   <button class="alt" id="startXR" hidden>Start room-locked AR (walk around)</button>
   <button class="alt" id="swarm">Mega swarm mode</button>
