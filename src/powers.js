@@ -83,21 +83,50 @@ function load(){return loading=loading||(async()=>{status('Loading hand tracking
  const make=delegate=>m.HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate},runningMode:'VIDEO',numHands:1});
  tracker=await make('GPU').catch(()=>make('CPU'));status('Show your hand to the camera');})().catch(e=>{loading=null;status('Hand tracking could not load. Use the power buttons.');});}
 function track(){const v=$('cam'),now=performance.now();
+ if(G.xr())return; /* floor AR feeds frames through xrHands() */
  if(G.mode()!=='play'||G.paused()||!v.srcObject){hand.on=false;hand.fist=false;return;}
  if(!tracker){load();return;}
  if(v.readyState<2||v.currentTime===lastT||now-lastRun<55)return;lastT=v.currentTime;lastRun=now;
- let res;try{res=tracker.detectForVideo(v,now);}catch(e){return;}
+ detect(v,v.videoWidth,v.videoHeight,now);}
+/* source is the camera picture, shown "cover" style on screen */
+function detect(src,vw,vh,now){let res;try{res=tracker.detectForVideo(src,now);}catch(e){return;}
  const lm=res.landmarks&&res.landmarks[0];
  if(!lm){if(now-hand.seen>500){hand.on=false;hand.fist=false;hand.charge=0;hand.hist.length=0;status('Show your hand to the camera');}return;}
- const vw=v.videoWidth,vh=v.videoHeight,W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh);
- const h=analyse(lm,vw/vh,now);hand.on=true;hand.x=h.cx*vw*sc-(vw*sc-W)/2;hand.y=h.cy*vh*sc-(vh*sc-H)/2;hand.lm=lm.map(p=>[p.x*vw*sc-(vw*sc-W)/2,p.y*vh*sc-(vh*sc-H)/2]);
+ const W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),x=u=>u*vw*sc-(vw*sc-W)/2,y=u=>u*vh*sc-(vh*sc-H)/2;
+ const h=analyse(lm,vw/vh,now);hand.on=true;hand.x=x(h.cx);hand.y=y(h.cy);hand.lm=lm.map(q=>[x(q.x),y(q.y)]);hand.src=src;hand.sw=vw;hand.sh=vh;
  const state=gesture(h,now);status(state==='push'?'Cast!':hand.fist?'Charging '+Math.round(hand.charge*100)+'%: push to release':P[sel].n+': make a fist to charge');}
-function overlay(g){if(!hand.on||!hand.lm||!v.videoWidth)return;const L=hand.lm,vw=v.videoWidth,vh=v.videoHeight,W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),s=Math.hypot(L[9][0]-L[0][0],L[9][1]-L[0][1]),p=new Path2D();
+
+/* ---- floor AR: copy the WebXR camera texture to a small canvas for the tracker ---- */
+let cap=null;
+function capture(gl,tex,cw,ch){const k=384/Math.max(cw,ch),w=Math.round(cw*k),h=Math.round(ch*k);
+ if(!cap||cap.gl!==gl||cap.w!==w||cap.h!==h){const prog=gl.createProgram();
+  for(const[type,src]of[[gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}'],[gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,u).rgb,1.);}']]){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);gl.attachShader(prog,sh);}
+  gl.bindAttribLocation(prog,0,'p');gl.linkProgram(prog);
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.activeTexture(gl.TEXTURE1);const out=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,out);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  for(const[n,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,n,v);
+  const fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,out,0);
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');
+  cap={gl,w,h,prog,buf,fbo,canvas,ctx,img:ctx.createImageData(w,h),px:new Uint8Array(w*h*4)};}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,cap.fbo);gl.viewport(0,0,w,h);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+ gl.useProgram(cap.prog);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(cap.prog,'t'),1);
+ gl.bindBuffer(gl.ARRAY_BUFFER,cap.buf);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,cap.px);gl.disableVertexAttribArray(0);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
+ for(let r=0;r<h;r++)cap.img.data.set(cap.px.subarray((h-1-r)*w*4,(h-r)*w*4),r*w*4); /* GL rows are bottom-up */
+ cap.ctx.putImageData(cap.img,0,0);return cap.canvas;}
+function xrHands(gl,binding,view){const now=performance.now();
+ if(G.mode()!=='play'||G.paused()){hand.on=false;hand.fist=false;return;}
+ if(!binding||!view.camera){status('Hand gestures need camera access here. Use the buttons.');return;}
+ if(!tracker){load();return;}
+ if(now-lastRun<80)return;lastRun=now;
+ let c;try{c=capture(gl,binding.getCameraImage(view.camera),view.camera.width,view.camera.height);}catch(e){status('This phone will not share the camera in floor AR.');return;}
+ detect(c,c.width,c.height,now);}
+function overlay(g){if(!hand.on||!hand.lm||!hand.src)return;const L=hand.lm,vw=hand.sw,vh=hand.sh,W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),s=Math.hypot(L[9][0]-L[0][0],L[9][1]-L[0][1]),p=new Path2D();
  for(const [a,b,r] of [[0,1,.25],[1,2,.2],[2,3,.17],[3,4,.15],[0,5,.3],[0,9,.35],[0,13,.3],[0,17,.25],[5,9,.25],[9,13,.25],[13,17,.22],[5,6,.17],[6,7,.15],[7,8,.14],[9,10,.17],[10,11,.15],[11,12,.14],[13,14,.17],[14,15,.15],[15,16,.14],[17,18,.15],[18,19,.14],[19,20,.13]])
   for(let i=0;i<=8;i++){const x=L[a][0]+(L[b][0]-L[a][0])*i/8,y=L[a][1]+(L[b][1]-L[a][1])*i/8;p.moveTo(x+s*r,y);p.arc(x,y,s*r,0,6.283);}
- g.save();g.clip(p);g.drawImage(v,(W-vw*sc)/2,(H-vh*sc)/2,vw*sc,vh*sc);g.restore();
+ g.save();g.clip(p);g.drawImage(hand.src,(W-vw*sc)/2,(H-vh*sc)/2,vw*sc,vh*sc);g.restore();
  if(hand.fist){g.strokeStyle=P[sel].c;g.lineWidth=4;g.beginPath();g.arc(hand.x,hand.y,s*(.3+hand.charge*.4),0,6.283);g.stroke();}}
 function reset(){ready=[0,0,0,0,0];bombs=[];arcs=[];rings=[];hand.fist=false;hand.charge=0;hand.on=false;bar();}
 let tick=0;function frame(){track();if(++tick%6===0)bar();}
-window.__powers={update,render,overlay,frame,reset,cast,select,selected:()=>sel,_gesture:(h,t)=>gesture(h,t),_analyse:analyse,hand};
+window.__powers={xrHands,_use:t=>tracker=t,update,render,overlay,frame,reset,cast,select,selected:()=>sel,_gesture:(h,t)=>gesture(h,t),_analyse:analyse,hand};
 })();

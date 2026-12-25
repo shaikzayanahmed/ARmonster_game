@@ -350,7 +350,7 @@ function drawScan(){let n=0;for(const q of world.floor.values()){if(++n>250)brea
 function openRift(){if(!scanReady())return;const m=room.reticle;$('scan').hidden=true;begin();
  const at=m&&m[5]>.85?[m[12],floorY+.1,m[14]]:V.add(eye,[fwd()[0]*2,floorY+.1-eye[1],fwd()[2]*2]);burst(at,'#a060ff',60,2.5,.16,-1);sfx.roar();}
 async function startXR(){if(starting||xr)return;starting=true;unlock();const gl=R.gl;let s=null;try{
-  s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['hit-test','plane-detection','dom-overlay'],domOverlay:{root:$('app')}});
+  s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['hit-test','plane-detection','dom-overlay','camera-access'],domOverlay:{root:$('app')}});
   let ended=false;s.addEventListener('end',()=>{ended=true;if(xr!==s)return;xr=null;cv.style.visibility='';gl.bindFramebuffer(gl.FRAMEBUFFER,null);eye=[0,1.5,0];clearRoom();$('scan').hidden=true;$('handState').textContent='';if(mode==='play'||mode==='scan')menu();});
   await gl.makeXRCompatible();const layer=new XRWebGLLayer(s,gl);s.updateRenderState({baseLayer:layer});const space=await s.requestReferenceSpace('local-floor');
   if(ended)throw new Error('session ended');
@@ -358,6 +358,7 @@ async function startXR(){if(starting||xr)return;starting=true;unlock();const gl=
   $('handState').textContent='Pick a power, then tap the room to cast';
   room.hit='pending';room.next=0;room.since=performance.now();let source=null;
   (async()=>{try{const viewer=await s.requestReferenceSpace('viewer');source=await s.requestHitTestSource({space:viewer});room.hit='on';}catch(e){room.hit='none';}})();
+  let binding=null;try{if(window.XRWebGLBinding)binding=new XRWebGLBinding(s,gl);}catch(e){}
   if(space.addEventListener)space.addEventListener('reset',clearRoom);
   s.addEventListener('select',()=>{if(mode==='scan')openRift();else if(mode==='play')window.__powers?window.__powers.cast(0):fire(fwd());});
   let lt=0;
@@ -368,6 +369,7 @@ async function startXR(){if(starting||xr)return;starting=true;unlock();const gl=
    window.__powers&&window.__powers.frame();
    if(mode==='scan'){T+=dt;scanText();}
    if(mode==='play'&&!paused){update(dt);hud();}
+   window.__powers&&window.__powers.xrHands(gl,binding,view0);
    gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    for(const v of pose.views){const vp=layer.getViewport(v);gl.viewport(vp.x,vp.y,vp.width,vp.height);R.begin({proj:Array.from(v.projectionMatrix),view:Array.from(v.transform.inverse.matrix),eye,time:T});mode==='scan'?drawScan():scene();R.end();}
    overlay();};
@@ -400,7 +402,7 @@ sk.addEventListener('pointerdown',e=>{e.preventDefault();stick.id=e.pointerId;sk
 for(const ev of['pointerup','pointercancel','lostpointercapture'])sk.addEventListener(ev,()=>{stick.id=null;stick.x=stick.y=0;knob.style.transform='';});click('again',()=>{if(window.__net&&window.__net.active){mode='menu';reset();show('coop');window.__net.lobby();return;}if(lastXR&&!practice)startXR();else begin(practice?ORDER[viewIdx]:null);});click('toMenu',()=>{stopCamera();menu();});
 click('endless',()=>{S.endless=true;S.wave=WAVES.length;S.hp=100;mode='play';show(null);$('hud').hidden=false;queue=[];nextWave();});
 try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);}catch(e){$('msg').textContent=e.message;}
-window.__game={downed:()=>S.hp<=0,foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,
+window.__game={xr:()=>!!xr,downed:()=>S.hp<=0,foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,
  shake:v=>shake=Math.max(shake,v),holdingBlast:()=>holding,
  spark:(p,c,s,life)=>{if(parts.length<420)parts.push({p:p.slice(),v:[rand(-.3,.3),rand(-.3,.3),rand(-.3,.3)],c,s,life,t:0,g:0});},
  fire:()=>fire(fwd()),volley(n){const d=fwd(),r=[camM[0],camM[1],camM[2]];for(let i=0;i<n;i++){cool=0;fire(V.norm(V.add(d,V.mul(r,(i-(n-1)/2)*.09))));}},
