@@ -35,7 +35,7 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
 #scan p{background:var(--panel);border-radius:10px;padding:8px 14px}
 #scan button{pointer-events:auto}
 #recenter{position:absolute;left:12px;top:calc(62px + env(safe-area-inset-top,0px));font-size:12px;min-height:34px;padding:4px 10px}
-#sense{position:absolute;left:12px;top:calc(102px + env(safe-area-inset-top,0px));font-size:11px;background:var(--panel);border-radius:10px;padding:2px 8px;color:#ffb070}
+#sense{position:absolute;left:12px;top:calc(102px + env(safe-area-inset-top,0px));font-size:12px;background:var(--panel);border-radius:10px;padding:4px 10px;min-height:30px;color:#ffb070}
 #sense[data-ok=true]{color:#8dffb0}
 #stick{position:absolute;left:22px;bottom:calc(30px + env(safe-area-inset-bottom,0px));width:108px;height:108px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,12,24,.35);pointer-events:auto;touch-action:none}
 #stick i{position:absolute;left:31px;top:31px;width:42px;height:42px;border-radius:50%;background:rgba(220,240,255,.75)}
@@ -58,7 +58,7 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
    <div id="wave">Wave 1<span>0 slain</span><button id="pause">Pause</button></div></div>
   <div id="boss" hidden><div></div><div class="bar"><i></i></div></div>
   <div id="coopList"></div><div id="banner"></div><div id="note"></div>
-  <button id="recenter">Recentre</button><div id="sense"></div><div id="stick"><i></i></div><button id="blast">CAST</button>
+  <button id="recenter">Recentre</button><button id="sense"></button><div id="stick"><i></i></div><button id="blast">CAST</button>
   <div id="powers"><span id="handState"></span><button data-p="1" aria-pressed="true">☝ Bolt</button><button data-p="2" aria-pressed="false">✌ Bomb</button><button data-p="3" aria-pressed="false">3 Lightning</button><button data-p="4" aria-pressed="false">4 Frost</button></div>
  </div>
  <div id="scan" hidden><p id="scanText"></p><button id="scanCancel">Cancel</button></div>
@@ -80,6 +80,7 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
   <div id="coopJoinRow" style="display:flex;gap:8px;width:min(300px,100%)"><input id="coopInput" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" aria-label="Room code" style="flex:1;min-width:0;font:700 22px monospace;text-align:center;text-transform:uppercase;background:var(--panel);color:var(--fg);border:1px solid rgba(233,199,123,.45);border-radius:8px"><button id="coopJoin">Join</button></div>
   <h1 id="coopCode" style="font-size:30px"></h1><p id="coopStatus"></p><p class="dim" id="coopPlace"></p>
   <button class="alt" id="coopSwarm" hidden>Mode: campaign</button><button class="main" id="coopEnter" hidden>Enter battle</button><button class="alt" id="coopBack">Back</button></div>
+ <div class="screen" id="fix" hidden style="z-index:5"><h2>Turn on motion sensors</h2><p id="fixSteps"></p><p class="dim" id="fixInfo"></p><button class="main" id="fixReload">Reload</button><button class="alt" id="fixClose">Keep swiping instead</button></div>
  <div class="screen" id="paused" hidden><h2>Paused</h2><button class="main" id="resume">Resume</button><button class="alt" id="quit">Quit to menu</button></div>
  <div class="screen" id="over" hidden><h2 id="overT"></h2><p id="overP"></p><button class="main" id="again">Play again</button><button class="alt" id="endless" hidden>Continue in endless mode</button><button class="alt" id="toMenu">Menu</button></div>
  <div id="info" hidden><h2 id="iname"></h2><p class="dim" id="idesc" style="margin:4px auto 0"></p><div class="row"><button id="prev">Previous</button><button id="fight">Fight it</button><button id="next">Next</button><button id="back">Menu</button></div></div>

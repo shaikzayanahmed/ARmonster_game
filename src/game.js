@@ -38,14 +38,32 @@ function orient(e,abs){if(e.beta==null||e.gamma==null)return;const has=e.alpha!=
  const d=Math.PI/180,o=(screen.orientation&&screen.orientation.angle||window.orientation||0)*d;
  gyro=M.mul(M.mul(M.mul(M.mul(rotY((has?e.alpha:0)*d),rotX(e.beta*d)),rotZ(-e.gamma*d)),rotX(-Math.PI/2)),rotZ(-o));
  const kind=abs?'compass':has?'gyro':'tilt';if(kind!==sensor){const first=sensor==='none';sensor=kind;sensorChip();if(first){gyroSeen=true;recentre();}else if(kind!=='tilt')yawOff=Math.atan2(camM[8],camM[10])-Math.atan2(gyro[8],gyro[10]);}}
-addEventListener('deviceorientation',e=>orient(e,false));
+let seenO=0,seenM=0,genSensor=null,genState='not tried';
+addEventListener('deviceorientation',e=>{if(e.beta!=null)seenO++;orient(e,false);});
+addEventListener('devicemotion',e=>{if(e.accelerationIncludingGravity&&e.accelerationIncludingGravity.x!=null)seenM++;});
+/* iPhones only send motion data after a prompt that must come from a tap */
+function askMotion(){try{for(const E_ of[window.DeviceOrientationEvent,window.DeviceMotionEvent])if(E_&&E_.requestPermission)E_.requestPermission().then(r=>{if(r!=='granted')genState='permission '+r;},()=>{});}catch(e){}}
+document.addEventListener('click',()=>{if(sensor==='none')askMotion();},true);
+/* second route on Android: the Generic Sensor API */
+function startGeneric(){if(genSensor||sensor!=='none')return;const Cls=window.RelativeOrientationSensor||window.AbsoluteOrientationSensor;if(!Cls){genState='not supported';return;}
+ try{genSensor=new Cls({frequency:60,referenceFrame:'screen'});genState='starting';
+  genSensor.addEventListener('reading',()=>{if(sensor!=='none'&&sensor!=='generic')return;const q=genSensor.quaternion;if(!q)return;const[x,y,z,w]=q;
+   gyro=M.mul(rotX(-Math.PI/2),[1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0,2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0,0,0,0,1]);
+   if(sensor==='none'){sensor='generic';genState='working';sensorChip();gyroSeen=true;recentre();}});
+  genSensor.addEventListener('error',e=>{genState=(e.error&&e.error.name)||'error';genSensor=null;});genSensor.start();
+ }catch(e){genState=e.name;genSensor=null;}}
+function motionHelp(){const inApp=/FBAN|FBAV|Instagram|Line\/|; wv\)|Claude/i.test(navigator.userAgent),ios=/iPhone|iPad/i.test(navigator.userAgent);
+ $('fixSteps').textContent=inApp?'You are inside another app’s browser, which blocks motion sensors. Copy the game link and open it in '+(ios?'Safari.':'Chrome.'):
+  ios?'Close this tab, open the link again in Safari, and tap Allow when asked about Motion & Orientation.':
+  'In Chrome: tap ⋮, then Settings, Site settings, Motion sensors, and turn it on. Then reload this page. In Brave or other browsers, try Chrome.';
+ $('fixInfo').textContent='Check: orientation '+seenO+', motion '+seenM+', backup sensor '+genState+', secure '+window.isSecureContext;$('fix').hidden=false;}
 addEventListener('deviceorientationabsolute',e=>orient(e,true));
 /* step detection: each footstep moves the player about 0.6 m the way they face */
 addEventListener('devicemotion',e=>{const a=e.accelerationIncludingGravity;if(!a||a.x==null||mode!=='play'||paused||xr)return;
  const m=Math.hypot(a.x,a.y,a.z),now=performance.now();stepBase+=(m-stepBase)*.04;
  const r=e.rotationRate,turning=r&&Math.hypot(r.alpha||0,r.beta||0,r.gamma||0)>120;
  if(!stepHigh&&m-stepBase>1.6&&now-stepAt>340&&!turning){stepHigh=true;stepAt=now;walkDist=Math.min(1.2,walkDist+.6);}else if(m-stepBase<.4)stepHigh=false;});
-function sensorChip(){const el=$('sense');el.textContent={gyro:'Gyro on',compass:'Compass aim',tilt:'No gyro: tilt, swipe to turn',none:'No motion data: swipe to turn'}[sensor];el.dataset.ok=sensor==='gyro'||sensor==='compass';}
+function sensorChip(){const el=$('sense');el.textContent={gyro:'Gyro on',compass:'Compass aim',generic:'Gyro on',tilt:'No gyro: tilt, swipe to turn',none:'No motion data: tap to fix'}[sensor];el.dataset.ok=sensor==='gyro'||sensor==='compass'||sensor==='generic';}
 /* player movement: footsteps plus thumb stick */
 const stick={x:0,y:0,id:null};
 function movePlayer(dt){if(xr)return;const f=fwd(),l=Math.hypot(f[0],f[2])||1,fx_=f[0]/l,fz=f[2]/l;let mx=0,mz=0;
@@ -295,7 +313,7 @@ function arena(){for(let r=2;r<=10;r+=2){const n=r*9;for(let i=0;i<n;i++){const 
 let viewInst=null;
 function show(id){for(const s of['menu','paused','over','coop'])$(s).hidden=s!==id;}
 function reset(){eye=[0,1.5,0];walkDist=0;stick.x=stick.y=0;foes=[];shots=[];bolts=[];parts=[];clouds=[];nums=[];queue=[];window.__powers&&window.__powers.reset();waveT=0;hurtA=0;shake=0;debris=[];paused=false;holding=false;S={hp:100,wave:0,kills:0,endless:false};$('boss').hidden=true;$('hurt').style.opacity=0;}
-function begin(solo){reset();practice=!!solo;mode='play';show(null);$('info').hidden=true;$('hud').hidden=false;$('recenter').hidden=!!xr;$('stick').hidden=!!xr;sensorChip();$('sense').hidden=!!xr;recentre();
+function begin(solo){reset();practice=!!solo;mode='play';show(null);$('info').hidden=true;$('hud').hidden=false;$('recenter').hidden=!!xr;$('stick').hidden=!!xr;sensorChip();$('sense').hidden=!!xr;recentre();if(!xr)setTimeout(startGeneric,1200);
  if(solo){S.wave=WAVES.length+1;updateCam();spawn(solo);}else{waveT=1.2;}
  const n=$('note');n.textContent=xr?'Walk around. Aim with the centre of your screen.':'Turn your phone to aim. Walk, or use the left stick, to move.';n.style.opacity=1;setTimeout(()=>n.style.opacity=0,5000);}
 function end(win){const net=(window.__net&&window.__net.active?window.__net:null);if(net)net.over(win);mode='over';holding=false;$('hud').hidden=true;$('hurt').style.opacity=0;show('over');
@@ -363,7 +381,7 @@ $('app').addEventListener('beforexrselect',e=>{if(e.target.closest&&e.target.clo
 let drag=null;
 fx.addEventListener('pointerdown',e=>{if(xr)return;drag={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,moved:false};fx.setPointerCapture(e.pointerId);});
 fx.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.lx,dy=e.clientY-drag.ly;drag.lx=e.clientX;drag.ly=e.clientY;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>10)drag.moved=true;
- if(drag.moved&&sensor!=='gyro'&&sensor!=='compass'){yawOff+=dx*.006;if(sensor==='none')pitchOff=clamp(pitchOff+dy*.005,-1.2,1.2);}});
+ if(drag.moved&&sensor!=='gyro'&&sensor!=='compass'&&sensor!=='generic'){yawOff+=dx*.006;if(sensor==='none')pitchOff=clamp(pitchOff+dy*.005,-1.2,1.2);}});
 fx.addEventListener('pointerup',e=>{if(drag&&!drag.moved&&mode==='play'){if(!window.__powers||window.__powers.selected()===1)fire(rayAt(e.clientX,e.clientY));else window.__powers.cast(0);}drag=null;});
 fx.addEventListener('pointercancel',()=>drag=null);
 const bb=$('blast');bb.addEventListener('pointerdown',e=>{e.preventDefault();unlock();bb.setPointerCapture(e.pointerId);holding=true;if(window.__powers&&window.__powers.selected()!==1)window.__powers.cast(0);});
@@ -375,7 +393,7 @@ const click=(id,fn)=>$(id).addEventListener('click',()=>{unlock();fn();});
 click('scanCancel',()=>{if(xr)xr.end().catch(()=>{});});click('startAR',()=>{lastXR=false;swarm=false;startCamera();});click('swarm',()=>{lastXR=false;swarm=true;startCamera().then(()=>{if(!video.srcObject)begin();});});click('startXR',startXR);click('startV',()=>{lastXR=false;swarm=false;stopCamera();begin();});click('best',()=>{lastXR=false;swarm=false;stopCamera();view(0);});
 click('prev',()=>view(viewIdx-1));click('next',()=>view(viewIdx+1));click('back',()=>menu());click('fight',()=>begin(ORDER[viewIdx]));
 click('pause',()=>{paused=true;show('paused');});click('resume',()=>{paused=false;show(null);});click('quit',()=>{if(xr)xr.end().catch(()=>{});stopCamera();menu();});
-click('recenter',recentre);
+click('recenter',recentre);click('sense',()=>{if(sensor!=='none')return;askMotion();startGeneric();setTimeout(()=>{if(sensor==='none')motionHelp();},900);});click('fixClose',()=>$('fix').hidden=true);click('fixReload',()=>location.reload());
 const sk=$('stick'),knob=sk.firstElementChild;
 const stickMove=e=>{if(e.pointerId!==stick.id)return;const r=sk.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}stick.x=x;stick.y=y;knob.style.transform=`translate(${x*30}px,${y*30}px)`;};
 sk.addEventListener('pointerdown',e=>{e.preventDefault();stick.id=e.pointerId;sk.setPointerCapture(e.pointerId);stickMove(e);});sk.addEventListener('pointermove',stickMove);
