@@ -1,5 +1,7 @@
 # Elemental Rift
 
+**Created by [Shaik Zayan Ahmed](https://github.com/shaikzayanahmed)**, Shaik Studios.
+
 Mobile AR magic combat game with ten 3D enemies built from code.
 
 **Play:** https://shaikzayanahmed.github.io/ARmonster_game/ (after GitHub Pages is enabled)

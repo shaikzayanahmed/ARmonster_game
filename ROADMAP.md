@@ -90,6 +90,7 @@ Built. "Sim" means tested only with simulated sensors in a desktop browser.
 | Interface and audio | `ui.js`, `audio.js`, page HTML |
 
 ### Rules for every agent
+0. Commits are authored as `Shaik Zayan Ahmed <246018316+shaikzayanahmed@users.noreply.github.com>`. Set this with `git config` in the repo before committing. Claude may be listed only as co-author.
 1. Edit only your own files.
 2. One small task at a time; run tests; commit and push before the next.
 3. `node build.js && cp dist/index.html .`
