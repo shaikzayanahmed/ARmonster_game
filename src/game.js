@@ -61,8 +61,8 @@ function project(p){const v=M.point(M.rigidInv(camM),p),x=v[0]*proj[0]/-v[2],y=v
 function rayAt(px,py){const x=(px/W*2-1)/proj[0],y=(1-py/H*2)/proj[5];return V.norm([camM[0]*x+camM[4]*y-camM[8],camM[1]*x+camM[5]*y-camM[9],camM[2]*x+camM[6]*y-camM[10]]);}
 
 /* ---- game state ---- */
-let swarm=false,mode='menu',foes=[],shots=[],bolts=[],parts=[],clouds=[],nums=[],queue=[],S={hp:100,wave:0,kills:0,endless:false},T=0,spawnT=0,waveT=0,cool=0,holding=false,hurtA=0,shake=0,bannerT=0,paused=false,viewIdx=0,viewT=0,practice=false;
-function banner(t,sub=''){const b=$('banner');b.innerHTML=t+(sub?'<small>'+sub+'</small>':'');b.style.opacity=1;bannerT=2.6;}
+let netId=0,swarm=false,mode='menu',foes=[],shots=[],bolts=[],parts=[],clouds=[],nums=[],queue=[],S={hp:100,wave:0,kills:0,endless:false},T=0,spawnT=0,waveT=0,cool=0,holding=false,hurtA=0,shake=0,bannerT=0,paused=false,viewIdx=0,viewT=0,practice=false;
+function banner(t,sub=''){const net=(window.__net&&window.__net.active?window.__net:null);if(net&&t!=='You are down'&&mode==='play')net.sendBanner(t,sub);const b=$('banner');b.innerHTML=t+(sub?'<small>'+sub+'</small>':'');b.style.opacity=1;bannerT=2.6;}
 function burst(p,col,n=14,sp=2.5,size=.09,grav=3){for(let i=0;i<n&&parts.length<420;i++){const d=V.norm([rand(-1,1),rand(-1,1),rand(-1,1)]);parts.push({p:p.slice(),v:V.mul(d,rand(.3,1)*sp),c:col,s:rand(.5,1.3)*size,life:rand(.35,.8),t:0,g:grav});}}
 
 /* what we know about the real room (filled by room-scan AR) */
@@ -114,19 +114,20 @@ function findSpawn(rad,boss){const spread=boss?.25:S.wave<3?1.6:Math.PI,h=headin
  return best;}
 function spawn(id,at,quiet){const d=E[id],def=R.defs[id];let p=at;
  if(!p)p=findSpawn(def.radius,d.boss);
- const f={id,d,def,inst:R.instance(id),p:p.slice(),y:d.fly||0,yaw:Math.atan2(eye[0]-p[0],eye[2]-p[2]),hp:d.hp,max:d.hp,born:0,t:rand(0,9),walk:0,move:0,attack:0,cd:rand(1.5,3),hit:0,dead:0,fly:0,phase:0,pt:0,alpha:1,expose:0,side:pick([-1,1]),r:def.radius,vx:0,vz:0,mass:Math.max(1,d.hp/90)};
+ const f={nid:++netId,id,d,def,inst:R.instance(id),p:p.slice(),y:d.fly||0,yaw:Math.atan2(eye[0]-p[0],eye[2]-p[2]),hp:d.hp,max:d.hp,born:0,t:rand(0,9),walk:0,move:0,attack:0,cd:rand(1.5,3),hit:0,dead:0,fly:0,phase:0,pt:0,alpha:1,expose:0,side:pick([-1,1]),r:def.radius,vx:0,vz:0,mass:Math.max(1,d.hp/90)};
  foes.push(f);if(!quiet){sfx.spawn();if(d.boss){sfx.roar();banner(d.n.toUpperCase(),id==='void_titan'?'Shoot the charging orb to stop the collapse':'Shoot down the meteors');}}
  burst([p[0],floorY+.1,p[2]],def.color,26,2.2,.13,-1);return f;}
 const corePos=f=>{const c=f.def.core,s=Math.sin(f.yaw),co=Math.cos(f.yaw);return[f.p[0]+c[0]*co+c[2]*s,floorY+f.y+c[1],f.p[2]-c[0]*s+c[2]*co];};
 
-function fire(dir){if(cool>0||mode!=='play'||paused)return;cool=.24;
+function fire(dir){if(cool>0||mode!=='play'||paused||S.hp<=0)return;cool=.24;
  /* gentle aim assist toward the nearest target inside a small cone */
  let best=.985,aim=null;const cand=[...foes.filter(f=>!f.dead&&f.born>.5&&f.alpha>.5).map(corePos),...bolts.map(b=>b.p)];
  for(const c of cand){const to=V.norm(V.sub(c,eye)),d=V.dot(to,dir);if(d>best){best=d;aim=c;}}
  const right=[camM[0],camM[1],camM[2]],up=[camM[4],camM[5],camM[6]],start=V.add(V.add(V.add(eye,V.mul(dir,.5)),V.mul(right,.14)),V.mul(up,-.22));
  const target=aim||V.add(eye,V.mul(dir,12));shots.push({p:start,v:V.mul(V.norm(V.sub(target,start)),20),life:1.4});sfx.blast();buzz(12);}
 
-function damage(f,amt,at,v){const d=f.d;
+function damage(f,amt,at,v){const d=f.d,net=(window.__net&&window.__net.active?window.__net:null);
+ if(net&&net.guest){net.hit(f,amt,at,v);nums.push({p:at,t:0,s:'HIT',c:'#fff'});sfx.hit();return;}
  if(v&&!d.boss){const l=Math.hypot(v[0],v[2])||1,imp=4.5/f.mass;f.vx+=v[0]/l*imp;f.vz+=v[2]/l*imp;}let k=1,label='';
  if(V.len(V.sub(at,corePos(f)))<f.r*.55){k=1.6;label='WEAK POINT ';}
  if(d.ai==='golem'){k*=f.expose>0?1.8:.55;}
@@ -143,8 +144,8 @@ function shatter(p,col,n,sp,size){const c=[1,3,5].map(i=>parseInt(col.slice(i,i+
 function physics(dt){for(const d of debris){d.t+=dt;d.v[1]-=9.81*dt;for(let k=0;k<3;k++){d.p[k]+=d.v[k]*dt;d.a[k]+=d.w[k]*dt;}
   if(d.p[1]<floorY+d.s*.6){d.p[1]=floorY+d.s*.6;d.v[1]=Math.abs(d.v[1])>.7?-d.v[1]*.38:0;const fr=Math.pow(.04,dt);d.v[0]*=fr;d.v[2]*=fr;for(let k=0;k<3;k++)d.w[k]*=fr;}}
  debris=debris.filter(d=>d.t<3.5);}
-function hurt(n){if(practice)n=Math.ceil(n*.5);S.hp-=n;hurtA=.9;shake=.35;sfx.hurt();buzz(80);if(S.hp<=0){S.hp=0;end(false);}}
-function bolt(from,speed,col,dmg,size=.14,hp=1,homing=.8){bolts.push({p:from.slice(),v:V.mul(V.norm(V.sub(eye,from)),speed),sp:speed,c:col,dmg,s:size,hp,h:homing,t:0});}
+function hurt(n){const net=(window.__net&&window.__net.active?window.__net:null);if(net&&net.redirect(n))return;if(S.hp<=0)return;if(practice)n=Math.ceil(n*.5);S.hp-=n;hurtA=.9;shake=.35;sfx.hurt();buzz(80);if(S.hp<=0){S.hp=0;holding=false;net?net.down():end(false);}}
+function bolt(from,speed,col,dmg,size=.14,hp=1,homing=.8){bolts.push({nid:++netId,tid:window.__net?window.__net.target:0,p:from.slice(),v:V.mul(V.norm(V.sub(eye,from)),speed),sp:speed,c:col,dmg,s:size,hp,h:homing,t:0});}
 
 /* ---- enemy brains ---- */
 function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4);f.expose=Math.max(0,f.expose-dt);
@@ -210,10 +211,12 @@ function update(dt){
  T+=dt;cool-=dt;hurtA=Math.max(0,hurtA-dt*1.6);shake=Math.max(0,shake-dt);bannerT-=dt;if(bannerT<0)$('banner').style.opacity=0;
  if(holding&&(!window.__powers||window.__powers.selected()===1))fire(fwd());
  window.__powers&&window.__powers.update(dt);
- if(queue.length){spawnT-=dt;if(spawnT<=0){spawn(queue.shift(),null,swarm);spawnT=swarm?.25:1.1;}}
+ const net=(window.__net&&window.__net.active?window.__net:null),guest=net&&net.guest;
+ if(guest)net.guestUpdate(dt);
+ else if(queue.length){spawnT-=dt;if(spawnT<=0){spawn(queue.shift(),null,swarm);spawnT=swarm?.25:1.1;}}
  else if(mode==='play'&&swarm){waveT+=dt;if(waveT>Math.max(1.2,6-S.wave*.5)&&foes.filter(f=>!f.dead).length<14){waveT=0;nextSwarm();}}
  else if(!foes.length&&mode==='play'){waveT+=dt;if(waveT>2.2)nextWave();}
- for(const f of foes.slice())think(f,dt);
+ if(!guest)for(const f of foes.slice())net?net.think(f,dt):think(f,dt);
  physics(dt);
  foes=foes.filter(f=>f.dead<1.1);
  for(const s of shots){const np=V.add(s.p,V.mul(s.v,dt));s.life-=dt;let done=false;
@@ -223,8 +226,8 @@ function update(dt){
     if(hit){damage(f,40,hit,s.v);shatter(hit,f.def.color,3,1.6,.035);burst(hit,'#8fdcff',12,2.4,.08);done=true;break;}}
   s.p=np;if(done)s.life=0;else if(Math.random()<.9&&parts.length<420)parts.push({p:np.slice(),v:[rand(-.2,.2),rand(-.2,.2),rand(-.2,.2)],c:'#4ab8ff',s:.07,life:.22,t:0,g:0});}
  shots=shots.filter(s=>s.life>0);
- for(const b of bolts){b.t+=dt;if(b.h){const want=V.mul(V.norm(V.sub(eye,b.p)),b.sp);b.v=V.add(b.v,V.mul(V.sub(want,b.v),Math.min(1,dt*b.h)));}b.p=V.add(b.p,V.mul(b.v,dt));
-  if(V.len(V.sub(b.p,eye))<.35+b.s*.5){b.hp=0;hurt(b.dmg);}else if(b.t>14)b.hp=0;}
+ for(const b of bolts){b.t+=dt;if(b.h){const want=V.mul(V.norm(V.sub(net?net.aim(b):eye,b.p)),b.sp);b.v=V.add(b.v,V.mul(V.sub(want,b.v),Math.min(1,dt*b.h)));}b.p=V.add(b.p,V.mul(b.v,dt));
+  if(net)net.boltCheck(b);else if(V.len(V.sub(b.p,eye))<.35+b.s*.5){b.hp=0;hurt(b.dmg);}else if(b.t>14)b.hp=0;}
  bolts=bolts.filter(b=>b.hp>0&&mode==='play');
  for(const c of clouds){c.t+=dt;if(Math.hypot(c.p[0]-eye[0],c.p[2]-eye[2])<1.3&&(c.tick=(c.tick||0)+dt)>1){c.tick=0;hurt(3);}
   if(Math.random()<.5&&parts.length<420)parts.push({p:[c.p[0]+rand(-.6,.6),c.p[1]+rand(-.4,.3),c.p[2]+rand(-.6,.6)],v:[0,.25,0],c:'#2f7a10',s:rand(.18,.35),life:.9,t:0,g:0});}
@@ -233,12 +236,12 @@ function update(dt){
  parts=parts.filter(p=>p.t<p.life);
  for(const n of nums)n.t+=dt;nums=nums.filter(n=>n.t<.8);}
 
-function nextSwarm(){S.wave++;S.hp=Math.min(100,S.hp+6);const n=Math.min(6,2+(S.wave>>1));
+function nextSwarm(){S.wave++;S.hp=Math.min(100,S.hp+(S.hp>0?6:30));window.__net&&window.__net.active&&window.__net.heal(8);const n=Math.min(6,2+(S.wave>>1));
  for(let i=0;i<n;i++)queue.push(S.wave%5===0&&i===0?'infernal_demon':S.wave>2&&i%3===0?'bone_reaper':'void_spawn');spawnT=0;if(S.wave%3===1)banner('Swarm '+S.wave);}
 function nextWave(){waveT=0;S.wave++;
  if(S.wave>WAVES.length&&!S.endless){end(true);return;}
  queue=S.wave<=WAVES.length?WAVES[S.wave-1].slice():Array.from({length:Math.min(9,3+(S.wave-WAVES.length))},()=>pick(ORDER.slice(0,8)));
- if(S.wave>1)S.hp=Math.min(100,S.hp+35);spawnT=1.6;sfx.wave();banner('Wave '+S.wave,S.wave===1?'Tap an enemy or hold BLAST':'');}
+ if(S.wave>1){S.hp=Math.min(100,S.hp+35);window.__net&&window.__net.active&&window.__net.heal(35);}spawnT=1.6;sfx.wave();banner('Wave '+S.wave,S.wave===1?'Tap an enemy or hold BLAST':'');}
 
 /* ---- render ---- */
 function scene(){
@@ -280,26 +283,26 @@ function frame(now){requestAnimationFrame(frame);window.__powers&&window.__power
   R.pose(viewInst,{t:viewT,move:viewT%6<3?.8:0,walk:viewT*4,attack:viewT%6>4?(viewT%6-4)/2:0,hit:0,fly:0});
   R.shadow([0,0,0],def.radius*1.6,.6);R.draw(viewInst,M.trs([0,0,0],[0,viewT*.6,0],[1,1,1]));R.end();overlay();return;}
  updateCam();
- if(mode==='play'&&!paused){movePlayer(dt);updateCam();update(dt);hud();}
+ const net=(window.__net&&window.__net.active?window.__net:null);if(mode==='play'&&(!paused||net)){movePlayer(dt);updateCam();update(dt);net&&net.tick(dt);hud();}
  gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const sm=camM.slice();if(shake>0){sm[12]+=rand(-1,1)*shake*.06;sm[13]+=rand(-1,1)*shake*.06;}
  R.begin({proj,view:M.rigidInv(sm),eye,time:T});
  if(!video.srcObject&&mode!=='menu')arena();
- scene();R.end();overlay();}
+ scene();net&&net.render();R.end();overlay();}
 function arena(){for(let r=2;r<=10;r+=2){const n=r*9;for(let i=0;i<n;i++){const a=i/n*TAU;R.glow([Math.cos(a)*r,floorY,Math.sin(a)*r],.05,r%4?'#4a3a9a':'#2a6a9a',.7);}}}
 
 /* ---- flow ---- */
 let viewInst=null;
-function show(id){for(const s of['menu','paused','over'])$(s).hidden=s!==id;}
+function show(id){for(const s of['menu','paused','over','coop'])$(s).hidden=s!==id;}
 function reset(){eye=[0,1.5,0];walkDist=0;stick.x=stick.y=0;foes=[];shots=[];bolts=[];parts=[];clouds=[];nums=[];queue=[];window.__powers&&window.__powers.reset();waveT=0;hurtA=0;shake=0;debris=[];paused=false;holding=false;S={hp:100,wave:0,kills:0,endless:false};$('boss').hidden=true;$('hurt').style.opacity=0;}
 function begin(solo){reset();practice=!!solo;mode='play';show(null);$('info').hidden=true;$('hud').hidden=false;$('recenter').hidden=!!xr;$('stick').hidden=!!xr;sensorChip();$('sense').hidden=!!xr;recentre();
  if(solo){S.wave=WAVES.length+1;updateCam();spawn(solo);}else{waveT=1.2;}
  const n=$('note');n.textContent=xr?'Walk around. Aim with the centre of your screen.':'Turn your phone to aim. Walk, or use the left stick, to move.';n.style.opacity=1;setTimeout(()=>n.style.opacity=0,5000);}
-function end(win){mode='over';holding=false;$('hud').hidden=true;$('hurt').style.opacity=0;show('over');
+function end(win){const net=(window.__net&&window.__net.active?window.__net:null);if(net)net.over(win);mode='over';holding=false;$('hud').hidden=true;$('hurt').style.opacity=0;show('over');
  $('overT').textContent=win?(practice?'Creature defeated':'The rift is sealed'):'You fell';
  $('overP').textContent=win?(practice?'You beat it.':'All nine waves cleared with '+S.kills+' kills.'):'Wave '+(practice?'practice':S.wave)+', '+S.kills+' slain. Shoot down bolts and watch the edge arrows.';
- $('endless').hidden=!(win&&!practice&&!xr);if(xr)xr.end().catch(()=>{});}
-function menu(){mode='menu';reset();$('hud').hidden=true;$('info').hidden=true;show('menu');}
+ $('endless').hidden=!(win&&!practice&&!xr&&!net);if(xr)xr.end().catch(()=>{});}
+function menu(keep){if(!keep&&window.__net)window.__net.leave();mode='menu';reset();$('hud').hidden=true;$('info').hidden=true;show('menu');}
 function view(i){viewIdx=(i+ORDER.length)%ORDER.length;const id=ORDER[viewIdx],d=E[id];viewInst=R.instance(id);viewT=0;mode='view';show(null);$('info').hidden=false;$('iname').textContent=d.n;$('idesc').textContent='HP '+d.hp+'. '+d.d;}
 
 /* ---- sensors & camera ---- */
@@ -311,7 +314,7 @@ async function startCamera(){
  $('msg').textContent='Starting camera…';
  try{if(motion)await motion;if(perms)await perms.request(['camera','motion']);}catch(e){}
  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});video.srcObject=s;await video.play().catch(()=>{});
-  setTimeout(()=>begin(),350);$('msg').textContent='';}
+  setTimeout(()=>window.__net&&window.__net.active?window.__net.begin():begin(),350);$('msg').textContent='';}
  catch(e){$('msg').textContent='The camera is not available here (blocked, or this app view does not allow it). Open the page in Chrome or Safari and allow the camera, or choose "Play without camera".';}}
 function stopCamera(){if(video.srcObject){video.srcObject.getTracks().forEach(t=>t.stop());video.srcObject=null;}}
 
@@ -370,19 +373,23 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play'){paused=true;holding=false;show('paused');}});
 const click=(id,fn)=>$(id).addEventListener('click',()=>{unlock();fn();});
 click('scanCancel',()=>{if(xr)xr.end().catch(()=>{});});click('startAR',()=>{lastXR=false;swarm=false;startCamera();});click('swarm',()=>{lastXR=false;swarm=true;startCamera().then(()=>{if(!video.srcObject)begin();});});click('startXR',startXR);click('startV',()=>{lastXR=false;swarm=false;stopCamera();begin();});click('best',()=>{lastXR=false;swarm=false;stopCamera();view(0);});
-click('prev',()=>view(viewIdx-1));click('next',()=>view(viewIdx+1));click('back',menu);click('fight',()=>begin(ORDER[viewIdx]));
+click('prev',()=>view(viewIdx-1));click('next',()=>view(viewIdx+1));click('back',()=>menu());click('fight',()=>begin(ORDER[viewIdx]));
 click('pause',()=>{paused=true;show('paused');});click('resume',()=>{paused=false;show(null);});click('quit',()=>{if(xr)xr.end().catch(()=>{});stopCamera();menu();});
 click('recenter',recentre);
 const sk=$('stick'),knob=sk.firstElementChild;
 const stickMove=e=>{if(e.pointerId!==stick.id)return;const r=sk.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}stick.x=x;stick.y=y;knob.style.transform=`translate(${x*30}px,${y*30}px)`;};
 sk.addEventListener('pointerdown',e=>{e.preventDefault();stick.id=e.pointerId;sk.setPointerCapture(e.pointerId);stickMove(e);});sk.addEventListener('pointermove',stickMove);
-for(const ev of['pointerup','pointercancel','lostpointercapture'])sk.addEventListener(ev,()=>{stick.id=null;stick.x=stick.y=0;knob.style.transform='';});click('again',()=>{if(lastXR&&!practice)startXR();else begin(practice?ORDER[viewIdx]:null);});click('toMenu',()=>{stopCamera();menu();});
+for(const ev of['pointerup','pointercancel','lostpointercapture'])sk.addEventListener(ev,()=>{stick.id=null;stick.x=stick.y=0;knob.style.transform='';});click('again',()=>{if(window.__net&&window.__net.active){mode='menu';reset();show('coop');window.__net.lobby();return;}if(lastXR&&!practice)startXR();else begin(practice?ORDER[viewIdx]:null);});click('toMenu',()=>{stopCamera();menu();});
 click('endless',()=>{S.endless=true;S.wave=WAVES.length;S.hp=100;mode='play';show(null);$('hud').hidden=false;queue=[];nextWave();});
 try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);}catch(e){$('msg').textContent=e.message;}
-window.__game={foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,
+window.__game={downed:()=>S.hp<=0,foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,
  shake:v=>shake=Math.max(shake,v),holdingBlast:()=>holding,
  spark:(p,c,s,life)=>{if(parts.length<420)parts.push({p:p.slice(),v:[rand(-.3,.3),rand(-.3,.3),rand(-.3,.3)],c,s,life,t:0,g:0});},
  fire:()=>fire(fwd()),volley(n){const d=fwd(),r=[camM[0],camM[1],camM[2]];for(let i=0;i<n;i++){cool=0;fire(V.norm(V.add(d,V.mul(r,(i-(n-1)/2)*.09))));}},
  pointAt:(x,y,dist)=>V.add(eye,V.mul(rayAt(x,y),dist))};
+window.__core={ORDER,get foes(){return foes;},set foes(v){foes=v;},get bolts(){return bolts;},set bolts(v){bolts=v;},get clouds(){return clouds;},set clouds(v){clouds=v;},
+ get eye(){return eye;},set eye(v){eye=v;},set swarm(v){swarm=v;},S:()=>S,mode:()=>mode,floor:()=>floorY,fwd,corePos,spawn,think,damage,hurt,end,begin,menu,show,banner,burst,stopCamera,unlock,
+ message:t=>$('msg').textContent=t,
+ enter:async()=>{lastXR=false;await startCamera();if(!video.srcObject)window.__net.begin();}};
 window.__rift={swarmOn:()=>{swarm=true;begin();},eye:()=>eye,cam:()=>camM,sensor:()=>sensor,S:()=>S,foes:()=>foes,spawn,fire:()=>fire(fwd()),look:y=>yawOff=y,view,begin,mode:()=>mode};
 })();

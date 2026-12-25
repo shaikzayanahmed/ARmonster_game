@@ -7,11 +7,12 @@ const P=[null,
  {n:'Meteor bomb',c:'#ff7a1a',cd:3},
  {n:'Lightning',c:'#c9a8ff',cd:2.2},
  {n:'Frost nova',c:'#a8f0ff',cd:6}];
+const v=$('cam');
 let sel=1,ready=[0,0,0,0,0],bombs=[],arcs=[],rings=[];
 function select(i){if(i===sel||!P[i])return;sel=i;bar();G.banner(P[i].n);G.tone(300+i*140,600+i*140,.15,'triangle',.1);}
 const targets=()=>G.foes().filter(f=>!f.dead&&f.born>.6&&f.alpha>.4);
 /* power: 0..1 charge strength */
-function cast(power=0){if(G.mode()!=='play'||G.paused())return false;const now=G.time(),p=P[sel];
+function cast(power=0){if(G.mode()!=='play'||G.paused()||G.downed())return false;const now=G.time(),p=P[sel];
  if(sel===1){const n=1+Math.round(power*4);if(n===1)G.fire();else{G.volley(n);}return true;}
  if(now<ready[sel])return false;ready[sel]=now+p.cd;const k=1+power;
  const eye=G.eye(),dir=G.fwd();

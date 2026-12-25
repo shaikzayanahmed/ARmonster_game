@@ -47,6 +47,7 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
 #handState{grid-column:1/-1;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;min-height:1.4em}
 #powers button{padding:4px;min-height:40px;font-size:12px;background:linear-gradient(to top,rgba(0,0,0,.75) calc(var(--cd,0)*100%),var(--panel) 0)}
 #powers button[aria-pressed=true]{border:2px solid var(--arc);box-shadow:0 0 14px rgba(90,200,255,.8)}
+#coopList{text-align:right;white-space:pre;font-size:12px;font-weight:700;text-shadow:0 1px 3px #000;margin-top:4px}
 </style>
 <div id="app">
  <video id="cam" playsinline muted autoplay></video>
@@ -56,7 +57,7 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
   <div id="top"><div id="hpbox">HEALTH <span id="hpn">100</span><div class="bar"><i id="hp"></i></div></div>
    <div id="wave">Wave 1<span>0 slain</span><button id="pause">Pause</button></div></div>
   <div id="boss" hidden><div></div><div class="bar"><i></i></div></div>
-  <div id="banner"></div><div id="note"></div>
+  <div id="coopList"></div><div id="banner"></div><div id="note"></div>
   <button id="recenter">Recentre</button><div id="sense"></div><div id="stick"><i></i></div><button id="blast">CAST</button>
   <div id="powers"><span id="handState"></span><button data-p="1" aria-pressed="true">☝ Bolt</button><button data-p="2" aria-pressed="false">✌ Bomb</button><button data-p="3" aria-pressed="false">3 Lightning</button><button data-p="4" aria-pressed="false">4 Frost</button></div>
  </div>
@@ -67,11 +68,18 @@ button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
   <p class="dim"><b>Hand powers:</b> hold up 1 to 4 fingers to pick a power. Make a fist to charge it, then push your hand forward to release. Hold the phone in your other hand.</p>
   <button class="main" id="startAR">Start AR battle</button>
   <button class="alt" id="startXR" hidden>Walk-around AR (floor detection)<small class="dim" style="display:block;font-weight:400">On-screen power buttons, no hand gestures</small></button>
+  <button class="alt" id="friends">Play with friends</button>
   <button class="alt" id="swarm">Mega swarm mode</button>
   <button class="alt" id="startV">Play without camera</button>
   <button class="alt" id="best">Bestiary: see all 10 enemies</button>
   <p class="dim" id="msg">For camera and motion AR, open this in Chrome or Safari on your phone. Stand in a clear space and stay aware of your surroundings.</p>
  </div>
+ <div class="screen" id="coop" hidden><h2>Play with friends</h2>
+  <p class="dim">Same room, 2 to 4 phones, all with internet (same Wi-Fi works best).</p>
+  <button class="main" id="coopHost">Host a game</button>
+  <div id="coopJoinRow" style="display:flex;gap:8px;width:min(300px,100%)"><input id="coopInput" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" aria-label="Room code" style="flex:1;min-width:0;font:700 22px monospace;text-align:center;text-transform:uppercase;background:var(--panel);color:var(--fg);border:1px solid rgba(233,199,123,.45);border-radius:8px"><button id="coopJoin">Join</button></div>
+  <h1 id="coopCode" style="font-size:30px"></h1><p id="coopStatus"></p><p class="dim" id="coopPlace"></p>
+  <button class="alt" id="coopSwarm" hidden>Mode: campaign</button><button class="main" id="coopEnter" hidden>Enter battle</button><button class="alt" id="coopBack">Back</button></div>
  <div class="screen" id="paused" hidden><h2>Paused</h2><button class="main" id="resume">Resume</button><button class="alt" id="quit">Quit to menu</button></div>
  <div class="screen" id="over" hidden><h2 id="overT"></h2><p id="overP"></p><button class="main" id="again">Play again</button><button class="alt" id="endless" hidden>Continue in endless mode</button><button class="alt" id="toMenu">Menu</button></div>
  <div id="info" hidden><h2 id="iname"></h2><p class="dim" id="idesc" style="margin:4px auto 0"></p><div class="row"><button id="prev">Previous</button><button id="fight">Fight it</button><button id="next">Next</button><button id="back">Menu</button></div></div>
