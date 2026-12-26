@@ -1,0 +1,11 @@
+name: Rust tests
+on:
+  push:
+    paths: ["rust/**", ".github/workflows/rust.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test
+        working-directory: rust/rift-core
