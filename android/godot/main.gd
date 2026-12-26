@@ -2,7 +2,7 @@ extends Node3D
 # First test: find surfaces, tap to mark furniture or a target, throw bolts.
 # Cover and hits are decided by the Rust core (RiftWorld).
 
-const BOX := 0.6
+const BOX := 0.4
 
 var world = RiftWorld.new()
 var camera: Camera3D
@@ -12,6 +12,7 @@ var mode_button: Button
 var placing_target := false
 var ar_on := false
 var retry := 0.0
+var missed := 0.0
 var placed: Array[Node3D] = []
 var target_node: Node3D
 var bolts: Array[MeshInstance3D] = []
@@ -35,6 +36,15 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	var aim := Label.new()
+	aim.text = "+"
+	aim.add_theme_font_size_override("font_size", 90)
+	aim.add_theme_constant_override("outline_size", 12)
+	aim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	aim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	aim.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	layer.add_child(aim)
 	panel = VBoxContainer.new()
 	panel.position = Vector2(60, 40)
 	layer.add_child(panel)
@@ -65,6 +75,8 @@ func _try_start() -> void:
 	camera.environment.background_camera_feed_id = ar.get_camera_feed_id()
 	ARCoreInterfaceInstance.enable_horizontal_plane_detection(true)
 	ARCoreInterfaceInstance.enable_vertical_plane_detection(true)
+	# The plugin draws detected surfaces as solid shapes for debugging; hide them.
+	ar.set_planes_visible(false)
 
 
 func _toggle_mode() -> void:
@@ -80,6 +92,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	var hit: Dictionary = ARCoreInterfaceInstance.get_interface().hit_test_plane(event.position.x, event.position.y)
 	if hit.hit:
 		place(hit.transform.origin)
+	else:
+		missed = 1.5
 
 
 func place(at: Vector3) -> void:
@@ -118,7 +132,9 @@ func _mesh(mesh: Mesh, color: Color, at: Vector3) -> MeshInstance3D:
 func _cast() -> void:
 	var t := camera.global_transform
 	var forward := -t.basis.z
-	world.cast_bolt(t.origin + forward * 0.3 - t.basis.y * 0.1, forward)
+	# Start just under the camera and meet the crosshair 3 m out.
+	var from := t.origin + forward * 0.3 - t.basis.y * 0.1
+	world.cast_bolt(from, (t.origin + forward * 3.0 - from).normalized())
 
 
 func _clear() -> void:
@@ -147,6 +163,7 @@ func _process(delta: float) -> void:
 		bolts[i].visible = i < positions.size()
 		if i < positions.size():
 			bolts[i].position = positions[i]
+	missed = maxf(0.0, missed - delta)
 	_show_status()
 
 
@@ -160,3 +177,5 @@ func _show_status() -> void:
 		else:
 			line = "AR starting... " + ARCoreInterfaceInstance.get_last_error()
 	status.text = "%s\nHits: %d   Blocked: %d   FPS: %d" % [line, world.hits(), world.blocks(), Engine.get_frames_per_second()]
+	if missed > 0.0:
+		status.text += "\nNo surface there yet - move the phone over it"
