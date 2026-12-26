@@ -44,9 +44,10 @@ jobs:
           git fetch -q --depth 1 https://github.com/Hankium/godot_arcore.git $PLUGIN_SHA
           git checkout -q FETCH_HEAD
           git submodule update --init --recursive --depth 1
+          NDK_ROOT=$ANDROID_HOME/ndk/$NDK
           cd godot-cpp
           for t in template_debug template_release; do
-            ANDROID_HOME= ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK scons -j4 platform=android target=$t arch=arm64 custom_api_file=../thirdparty/godot_cpp_extension_api/extension_api.json
+            ANDROID_HOME= ANDROID_NDK_ROOT=$NDK_ROOT scons -j4 platform=android target=$t arch=arm64 custom_api_file=../thirdparty/godot_cpp_extension_api/extension_api.json
           done
           cd .. && ./gradlew --no-daemon assemble
           cp -r plugin/demo/addons/ARCorePlugin "$GITHUB_WORKSPACE/addon"
