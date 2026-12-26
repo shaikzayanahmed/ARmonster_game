@@ -37,6 +37,7 @@ pub struct Shot {
 pub enum Flight {
     Flying,
     Reached,
+    Blocked,
     Gone,
 }
 
@@ -70,7 +71,10 @@ impl Shot {
             self.pos = next;
             return Flight::Reached;
         }
-        if blocked(boxes, self.pos, next) || next.y < floor || self.age > LIFE || !next.is_finite() {
+        if blocked(boxes, self.pos, next) {
+            return Flight::Blocked;
+        }
+        if next.y < floor || self.age > LIFE || !next.is_finite() {
             return Flight::Gone;
         }
         self.pos = next;
@@ -97,7 +101,7 @@ mod tests {
         let shot = Shot::new(Spell::Bolt, v3(0.0, 0.6, 0.0), v3(0.0, 0.0, 1.0));
         assert_eq!(fly(shot, target, &[]), Flight::Reached);
         let couch = Aabb { min: v3(-1.0, 0.0, 2.0), max: v3(1.0, 0.9, 2.4) };
-        assert_eq!(fly(shot, target, &[couch]), Flight::Gone);
+        assert_eq!(fly(shot, target, &[couch]), Flight::Blocked);
     }
 
     #[test]

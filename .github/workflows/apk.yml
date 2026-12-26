@@ -1,0 +1,85 @@
+name: Build test APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ["android/**", "rust/**", ".github/workflows/apk.yml"]
+
+permissions:
+  contents: write
+
+env:
+  GODOT: "4.7.2"
+  NDK: "27.0.12077973"
+  # Third-party ARCore plugin (MIT), pinned to the commit that was reviewed.
+  PLUGIN_SHA: "89c7fb5a1ff7d69535d35f2bf39473cb386cbbae"
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Android SDK parts
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" "platforms;android-33" "build-tools;35.0.0" "cmake;3.22.1" >/dev/null
+          pip install --quiet scons
+      - name: Godot and export templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          curl -sSfL -o godot.zip $base/Godot_v$GODOT-stable_linux.x86_64.zip
+          curl -sSfL -o templates.tpz $base/Godot_v$GODOT-stable_export_templates.tpz
+          unzip -q godot.zip && mv Godot_v$GODOT-stable_linux.x86_64 "$HOME/godot"
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -q templates.tpz && mv templates ~/.local/share/godot/export_templates/$GODOT.stable
+      - uses: actions/cache@v4
+        id: plugin
+        with:
+          path: addon
+          key: arcore-${{ env.PLUGIN_SHA }}-${{ env.NDK }}
+      - name: Build the ARCore plugin
+        if: steps.plugin.outputs.cache-hit != 'true'
+        run: |
+          git init -q /tmp/plugin && cd /tmp/plugin
+          git fetch -q --depth 1 https://github.com/Hankium/godot_arcore.git $PLUGIN_SHA
+          git checkout -q FETCH_HEAD
+          git submodule update --init --recursive --depth 1
+          cd godot-cpp
+          for t in template_debug template_release; do
+            scons -j4 platform=android target=$t arch=arm64 ndk_version=$NDK custom_api_file=../thirdparty/godot_cpp_extension_api/extension_api.json
+          done
+          cd .. && ./gradlew --no-daemon assemble
+          cp -r plugin/demo/addons/ARCorePlugin "$GITHUB_WORKSPACE/addon"
+      - name: Build the Rust libraries
+        run: |
+          rustup target add aarch64-linux-android
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ANDROID_HOME/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+          cd rust/rift-godot
+          cargo build
+          cargo build --target aarch64-linux-android --release
+          mkdir -p ../../android/godot/bin/arm64
+          cp target/debug/librift_godot.so ../../android/godot/bin/
+          cp target/aarch64-linux-android/release/librift_godot.so ../../android/godot/bin/arm64/
+      - uses: actions/cache@v4
+        with:
+          path: ~/debug.keystore
+          key: debug-keystore-v1
+      - name: Export the APK
+        run: |
+          rm -rf android/godot/addons/ARCorePlugin && cp -r addon android/godot/addons/ARCorePlugin
+          [ -f ~/debug.keystore ] || keytool -genkeypair -keystore ~/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 9999 -dname "CN=Android Debug"
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.7.tres
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/debug.keystore GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          ~/godot --headless --path android/godot --import
+          ~/godot --headless --path android/godot -s test.gd
+          ~/godot --headless --path android/godot --install-android-build-template --export-debug Android "$GITHUB_WORKSPACE/riftduel.apk"
+          test -s riftduel.apk
+          unzip -l riftduel.apk | grep '\.so'
+          for lib in librift_godot libARCorePlugin libarcore_sdk; do unzip -l riftduel.apk | grep -q $lib; done
+      - name: Publish for download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view test-apk >/dev/null 2>&1 || gh release create test-apk --prerelease --title "Rift Duel test app" --notes "Test build for ARCore phones. Uninstall the old one first if Android refuses the update."
+          gh release upload test-apk riftduel.apk --clobber
