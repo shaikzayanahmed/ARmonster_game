@@ -406,7 +406,7 @@ try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);}catch(e){$('msg'
 window.__game={xr:()=>!!xr,downed:()=>S.hp<=0,foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,
  shake:v=>shake=Math.max(shake,v),holdingBlast:()=>holding,
  spark:(p,c,s,life)=>{if(parts.length<420)parts.push({p:p.slice(),v:[rand(-.3,.3),rand(-.3,.3),rand(-.3,.3)],c,s,life,t:0,g:0});},
- fire:()=>fire(fwd()),volley(n){const d=fwd(),r=[camM[0],camM[1],camM[2]];for(let i=0;i<n;i++){cool=0;fire(V.norm(V.add(d,V.mul(r,(i-(n-1)/2)*.09))));}},
+ fire:d=>fire(d||fwd()),volley(n,dir){const d=dir||fwd(),r=[camM[0],camM[1],camM[2]];for(let i=0;i<n;i++){cool=0;fire(V.norm(V.add(d,V.mul(r,(i-(n-1)/2)*.09))));}},
  pointAt:(x,y,dist)=>V.add(eye,V.mul(rayAt(x,y),dist))};
 window.__core={ORDER,get foes(){return foes;},set foes(v){foes=v;},get bolts(){return bolts;},set bolts(v){bolts=v;},get clouds(){return clouds;},set clouds(v){clouds=v;},
  get eye(){return eye;},set eye(v){eye=v;},set swarm(v){swarm=v;},S:()=>S,mode:()=>mode,floor:()=>floorY,fwd,corePos,spawn,think,damage,hurt,end,begin,menu,show,banner,burst,stopCamera,unlock,

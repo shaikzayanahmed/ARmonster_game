@@ -1151,7 +1151,7 @@ try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);}catch(e){$('msg'
 window.__game={xr:()=>!!xr,downed:()=>S.hp<=0,foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,
  shake:v=>shake=Math.max(shake,v),holdingBlast:()=>holding,
  spark:(p,c,s,life)=>{if(parts.length<420)parts.push({p:p.slice(),v:[rand(-.3,.3),rand(-.3,.3),rand(-.3,.3)],c,s,life,t:0,g:0});},
- fire:()=>fire(fwd()),volley(n){const d=fwd(),r=[camM[0],camM[1],camM[2]];for(let i=0;i<n;i++){cool=0;fire(V.norm(V.add(d,V.mul(r,(i-(n-1)/2)*.09))));}},
+ fire:d=>fire(d||fwd()),volley(n,dir){const d=dir||fwd(),r=[camM[0],camM[1],camM[2]];for(let i=0;i<n;i++){cool=0;fire(V.norm(V.add(d,V.mul(r,(i-(n-1)/2)*.09))));}},
  pointAt:(x,y,dist)=>V.add(eye,V.mul(rayAt(x,y),dist))};
 window.__core={ORDER,get foes(){return foes;},set foes(v){foes=v;},get bolts(){return bolts;},set bolts(v){bolts=v;},get clouds(){return clouds;},set clouds(v){clouds=v;},
  get eye(){return eye;},set eye(v){eye=v;},set swarm(v){swarm=v;},S:()=>S,mode:()=>mode,floor:()=>floorY,fwd,corePos,spawn,think,damage,hurt,end,begin,menu,show,banner,burst,stopCamera,unlock,
@@ -1175,10 +1175,10 @@ let sel=1,ready=[0,0,0,0,0],bombs=[],arcs=[],rings=[];
 function select(i){if(i===sel||!P[i])return;sel=i;bar();G.banner(P[i].n);G.tone(300+i*140,600+i*140,.15,'triangle',.1);}
 const targets=()=>G.foes().filter(f=>!f.dead&&f.born>.6&&f.alpha>.4);
 /* power: 0..1 charge strength */
-function cast(power=0){if(G.mode()!=='play'||G.paused()||G.downed())return false;const now=G.time(),p=P[sel];
- if(sel===1){const n=1+Math.round(power*4);if(n===1)G.fire();else{G.volley(n);}return true;}
+function cast(power=0,aim=null){if(G.mode()!=='play'||G.paused()||G.downed())return false;const now=G.time(),p=P[sel];
+ if(sel===1){const n=1+Math.round(power*4);if(n===1)G.fire(aim);else{G.volley(n,aim);}return true;}
  if(now<ready[sel])return false;ready[sel]=now+p.cd;const k=1+power;
- const eye=G.eye(),dir=G.fwd();
+ const eye=G.eye(),dir=aim||G.fwd();
  if(sel===2){const start=V.add(eye,V.add(V.mul(dir,.5),[0,-.25,0]));bombs.push({p:start,v:V.add(V.mul(dir,7+power*3),[0,2.2,0]),k,t:0});G.tone(160,500,.4,'sawtooth',.12);}
  if(sel===3){let from=V.add(eye,V.add(V.mul(dir,.5),[0,-.3,0])),best=null,bs=.6;const left=targets();
    for(const f of left){const d=V.dot(V.norm(V.sub(G.corePos(f),eye)),dir);if(d>bs){bs=d;best=f;}}
@@ -1194,6 +1194,7 @@ function explode(at,k){const r=2.4*(.7+k*.3);
  for(const b of G.bolts())if(V.len(V.sub(b.p,at))<r)b.hp=0;
  rings.push({c:[at[0],G.floor()+.1,at[2]],t:0,r,fire:true,done:null});G.shake(.45);G.noise(1,.8,420);G.tone(110,28,.8,'sine',.35);}
 function update(dt){
+ if(G.time()<shieldUntil){const eye=G.eye();for(const b of G.bolts())if(b.hp>0&&b.s<.4&&V.len(V.sub(b.p,eye))<1.8){b.hp=0;G.burst(b.p,'#8dffd0',14,2,.06);G.tone(900,1500,.12,'triangle',.08);}}
  for(const b of bombs){b.t+=dt;b.v[1]-=6*dt;b.p=V.add(b.p,V.mul(b.v,dt));
   G.spark(b.p,'#ff6a10',.14,.3);
   const hit=targets().some(f=>V.len(V.sub(G.corePos(f),b.p))<f.r+.25||(Math.hypot(f.p[0]-b.p[0],f.p[2]-b.p[2])<f.r&&b.p[1]<G.floor()+f.y+f.def.height&&b.p[1]>G.floor()+f.y));
@@ -1211,6 +1212,7 @@ function render(){const T=G.time();
     R.glow(V.add(V.add(a.a,V.mul(V.sub(a.b,a.a),u)),off),s?.05:.09,s?'#ffffff':'#9a6aff',al);}}}
  for(const q of rings){const rad=q.r*Math.min(1,q.t/(q.fire?.3:.6)),al=1-q.t/.9,n=56;for(let i=0;i<n;i++){const a=i/n*6.283+T;R.glow([q.c[0]+Math.cos(a)*rad,q.c[1],q.c[2]+Math.sin(a)*rad],q.fire?.3:.2,q.fire?'#ff6a10':'#9ae8ff',al);}}
  for(const f of G.foes())if(f.frozen>0&&!f.dead)for(let i=0;i<6;i++){const a=i*1.047;R.glow([f.p[0]+Math.cos(a)*f.r,G.floor()+f.y+f.def.height*(.15+(i%3)*.3),f.p[2]+Math.sin(a)*f.r],.14,'#a8f0ff',.7);}
+ if(G.time()<shieldUntil){const e=G.eye(),f=G.fwd();for(let i=0;i<40;i++){const a=i*.157+T*2,c=V.add(e,V.mul(f,1.2));R.glow([c[0]+Math.cos(a)*f[2]*.55,c[1]+Math.sin(a)*.55,c[2]-Math.cos(a)*f[0]*.55],.05,'#8dffd0',.8);}}
  if(hand.on&&hand.fist){const at=G.pointAt(hand.x,hand.y,.9),s=.05+hand.charge*.13;R.glow(at,s*2,P[sel].c,1);R.glow(at,s*.7,'#ffffff',1);
    for(let i=0;i<8;i++){const a=T*7+i*.785,r=s*(2.8-((T*2+i*.13)%1)*2);R.glow(V.add(at,[Math.cos(a)*r,Math.sin(a)*r,0]),.018,P[sel].c,.9);}}}
 /* ---- power bar ---- */
@@ -1219,27 +1221,70 @@ for(const b of $('powers').querySelectorAll('button[data-p]'))b.addEventListener
 addEventListener('keydown',e=>{if(+e.key>=1&&+e.key<=4)select(+e.key);if(e.code==='KeyE')cast(1);});
 
 /* ---- hand gestures (pure logic, fed with 21 landmarks) ---- */
-const hand={on:false,x:0,y:0,fist:false,charge:0,fingers:-1,since:0,hist:[],lastCast:0,seen:0,fistAt:0,openAt:0};
-function analyse(lm,asp,now){const d=(a,b)=>Math.hypot((lm[a].x-lm[b].x)*asp,lm[a].y-lm[b].y);
- const fingers=[[8,6],[12,10],[16,14],[20,18]].filter(([t,p])=>d(t,0)>d(p,0)*1.18).length;
- const thumb=d(4,17)>d(3,17)*1.12&&d(4,5)>d(0,9)*.55;
- return{fingers,thumb,fist:fingers===0,size:(d(0,9)+d(5,17)*1.4)/2,cx:(lm[0].x+lm[9].x)/2,cy:(lm[0].y+lm[9].y)/2};}
+const HOLD=550,GLITCH=180,GAP=250,PUSH=.22,SHIELD=2500;
+const hand={on:false,x:0,y:0,fist:false,charge:0,cand:0,since:0,match:0,hold:0,ext:[],thumb:false,hist:[],lastCast:0,seen:0,zeroAt:0,openAt:0,label:'',aim:null};
+let shieldUntil=0,shieldReady=0,filters=[];
+/* One Euro filter: heavy smoothing when still, light when moving fast */
+function euro(min,beta){let x=null,dx=0,t=0;const al=(fc,dt)=>1/(1+1/(6.283*fc*dt));
+ return(v,now)=>{if(x===null){x=v;t=now;return x;}const dt=Math.max(.001,(now-t)/1000);t=now;dx+=al(1,dt)*((v-x)/dt-dx);x+=al(min+beta*Math.abs(dx),dt)*(v-x);return x;};}
+function smooth(pts,slot,beta,now){const f=filters[slot]||(filters[slot]=Array.from({length:63},()=>euro(1.7,beta)));
+ return pts.map((q,i)=>({x:f[i*3](q.x,now),y:f[i*3+1](q.y,now),z:f[i*3+2](q.z||0,now)}));}
+function drop(){hand.on=false;hand.fist=false;hand.charge=0;hand.hold=0;hand.cand=0;hand.ext=[];hand.thumb=false;hand.zeroAt=0;hand.openAt=0;hand.hist.length=0;hand.label='';hand.aim=null;filters=[];}
+/* finger bends are measured in 3D (world landmarks when given), so turning the hand does not change the count */
+function analyse(lm,asp,world){const p=world||lm.map(q=>({x:q.x*asp,y:q.y,z:(q.z||0)*asp}));
+ const sub=(a,b)=>[p[a].x-p[b].x,p[a].y-p[b].y,p[a].z-p[b].z],d=(a,b)=>Math.hypot(...sub(a,b));
+ const cos=(a,b,c)=>{const u=sub(b,a),w=sub(c,b);return(u[0]*w[0]+u[1]*w[1]+u[2]*w[2])/(Math.hypot(...u)*Math.hypot(...w)||1);};
+ /* hysteresis: a straight finger stays "up" until clearly bent, a bent one stays "down" until clearly straight */
+ const fingers=[5,9,13,17].filter((m,i)=>{const was=hand.ext[i],c=cos(m,m+1,m+3),far=d(m+3,0)/d(m+1,0);return hand.ext[i]=was?c>.3&&far>1:c>.65&&far>1.12;}).length;
+ const reach=d(4,17)/d(3,17),spread=d(4,5)/d(0,9);
+ const thumb=hand.thumb=hand.thumb?reach>1.04&&spread>.45:reach>1.12&&spread>.6;
+ /* apparent scale: on-screen palm length against its real 3D length, so tilting the wrist is not read as a push */
+ const bones=[[0,5],[0,9],[0,17],[5,17]],flat=(q,a,b,k)=>Math.hypot((q[a].x-q[b].x)*k,q[a].y-q[b].y);
+ let seen=0,real=0;for(const[a,b]of bones){seen+=flat(lm,a,b,asp);real+=world?flat(world,a,b,1):0;}
+ const size=world&&real>.05?seen/real*.09:(flat(lm,0,9,asp)+flat(lm,5,17,asp)*1.4)/2;
+ return{fingers,thumb,fist:fingers===0,size,cx:(lm[0].x+lm[9].x)/2,cy:(lm[0].y+lm[9].y)/2};}
+/* ray through the hand's place on screen, snapping gently to an enemy close to it */
+function handAim(x,y){const eye=G.eye();let dir=V.norm(V.sub(G.pointAt(x,y,8),eye)),best=.96;
+ for(const f of targets()){const to=V.norm(V.sub(G.corePos(f),eye)),d=V.dot(to,V.norm(V.sub(G.pointAt(x,y,8),eye)));if(d>best){best=d;dir=to;}}
+ return dir;}
 function gesture(h,now){
- hand.seen=now;hand.hist.push({t:now,s:h.size});while(hand.hist.length&&now-hand.hist[0].t>450)hand.hist.shift();
- const peak=Math.max(...hand.hist.map(q=>q.s));
- if(h.fist){if(!hand.fist){hand.fist=true;hand.fistAt=now;G.tone(90,300,.6,'sine',.1);}hand.openAt=0;hand.charge=Math.min(1,(now-hand.fistAt)/1400);}
- /* PUSH: the hand moves away from the camera, so it shrinks fast */
- if(h.size<peak*.76&&now-hand.lastCast>500){const c=hand.charge;hand.lastCast=now;hand.hist.length=0;if(cast(c)){G.buzz(30);hand.fist=false;hand.charge=0;}return'push';}
- if(!h.fist){if(hand.fist){hand.openAt=hand.openAt||now;if(now-hand.openAt>600){hand.fist=false;hand.charge=0;}}
-  /* SELECT: hold 1 to 4 fingers still */
-  const n=h.fingers;if(n!==hand.fingers){hand.fingers=n;hand.since=now;}
-  else if(!hand.fist&&n>=1&&n<=4&&!(n===4&&h.thumb)&&now-hand.since>550&&Math.abs(h.size-peak)<peak*.12)select(n);}
- else hand.fingers=0;
- return hand.fist?'charge':'idle';}
+ if(now-hand.seen>GAP){hand.hist.length=0;hand.cand=0;hand.hold=0;hand.zeroAt=0;} /* a tracking dropout never counts as movement */
+ hand.seen=now;const H=hand.hist,prev=H[H.length-1];
+ H.push({t:now,s:h.size,x:hand.x,y:hand.y});while(H.length&&now-H[0].t>400)H.shift();
+ let peak=H[0];for(const q of H)if(q.s>peak.s)peak=q;
+ const fell=Math.log(peak.s/h.size);
+ /* fist: must be seen twice before it charges; opening needs longer before the charge is lost */
+ if(h.fist){hand.openAt=0;hand.zeroAt=hand.zeroAt||now;
+  if(!hand.fist&&now-hand.zeroAt>=100){hand.fist=true;hand.fistAt=now;G.tone(90,300,.6,'sine',.1);}}
+ else{hand.zeroAt=0;if(hand.fist){hand.openAt=hand.openAt||now;if(now-hand.openAt>600){hand.fist=false;hand.charge=0;}}}
+ if(hand.fist&&h.fist)hand.charge=Math.min(1,(now-hand.fistAt)/1400);
+ /* PUSH: a fast shrink (not slow drift), confirmed by two samples in a row */
+ if(hand.fist&&now-hand.lastCast>600&&fell>PUSH&&prev&&Math.log(peak.s/prev.s)>PUSH*.4&&fell/Math.max(.08,(now-peak.t)/1000)>.6){
+  hand.lastCast=now;H.length=0;hand.aim=handAim(peak.x,peak.y);
+  if(cast(hand.charge,hand.aim)){G.buzz(30);hand.fist=false;hand.charge=0;hand.zeroAt=0;hand.label='Cast!';return'push';}}
+ /* HOLD: 1 to 4 fingers selects, open palm (thumb out) raises the shield. Short misreads do not restart the hold. */
+ const n=hand.fist||h.fist||fell>.12?0:h.fingers===4&&h.thumb?5:h.fingers;
+ if(n&&n===hand.cand)hand.match=now;else if(now-hand.match>GLITCH||!hand.cand){hand.cand=n;hand.since=hand.match=now;}
+ hand.hold=0;
+ if(hand.cand&&hand.cand<5){if(hand.cand===sel)hand.since=now;else{hand.hold=Math.min(1,(now-hand.since)/HOLD);if(hand.hold>=1&&n===hand.cand){select(n);hand.hold=0;}}}
+ const T=G.time();
+ if(hand.cand===5){if(T>=shieldUntil&&T>=shieldReady){hand.hold=Math.min(1,(now-hand.since)/450);
+    if(hand.hold>=1){shieldUntil=T+SHIELD/1000;shieldReady=shieldUntil+6;hand.hold=0;G.buzz(20);G.tone(300,900,.35,'sine',.12);}}}
+ else if(T<shieldUntil){shieldUntil=T;shieldReady=T+6;}
+ hand.label=hand.fist?'Charging '+Math.round(hand.charge*100)+'%: push to release':T<shieldUntil?'Shield up':hand.cand===5?(T<shieldReady?'Shield recharging':'Hold palm open: shield'):hand.cand&&hand.cand!==sel?'Hold: '+P[hand.cand].n:P[sel].n+': make a fist to charge';
+ return hand.fist?'charge':T<shieldUntil?'shield':'idle';}
+/* one detection: smooth, place on screen, read the gesture */
+function feed(lm,world,vw,vh,now){if(now-hand.seen>GAP)filters=[];
+ const L=smooth(lm,0,6,now),Wd=world&&smooth(world,1,30,now);
+ const W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),x=u=>u*vw*sc-(vw*sc-W)/2,y=u=>u*vh*sc-(vh*sc-H)/2;
+ const h=analyse(L,vw/vh,Wd);hand.on=true;hand.x=x(h.cx);hand.y=y(h.cy);hand.lm=L.map(q=>[x(q.x),y(q.y)]);
+ return gesture(h,now);}
 
 /* ---- camera hand tracking (MediaPipe) ---- */
 const BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-let tracker=null,loading=null,lastT=-1,lastRun=0;
+let tracker=null,loading=null,lastT=-1,lastRun=0,gap=60,cost=0,frameMs=16;
+/* detect less often when the phone struggles (slow frames or a slow model), more often when it has room */
+function pace(ms){frameMs+=(ms-frameMs)*.05;gap=clamp(gap+(frameMs>24?.6:frameMs<19?-.4:0),45,130);}
 function status(t){$('handState').textContent=t;}
 function load(){return loading=loading||(async()=>{status('Loading hand tracking…');
  const m=await import(BASE+'/vision_bundle.mjs'),files=await m.FilesetResolver.forVisionTasks(BASE+'/wasm');
@@ -1247,17 +1292,16 @@ function load(){return loading=loading||(async()=>{status('Loading hand tracking
  tracker=await make('GPU').catch(()=>make('CPU'));status('Show your hand to the camera');})().catch(e=>{loading=null;status('Hand tracking could not load. Use the power buttons.');});}
 function track(){const v=$('cam'),now=performance.now();
  if(G.xr())return; /* floor AR feeds frames through xrHands() */
- if(G.mode()!=='play'||G.paused()||!v.srcObject){hand.on=false;hand.fist=false;return;}
+ if(G.mode()!=='play'||G.paused()||!v.srcObject){drop();return;}
  if(!tracker){load();return;}
- if(v.readyState<2||v.currentTime===lastT||now-lastRun<55)return;lastT=v.currentTime;lastRun=now;
+ if(v.readyState<2||v.currentTime===lastT||now-lastRun<Math.max(gap,Math.min(130,cost*2.5)))return;lastT=v.currentTime;lastRun=now;
  detect(v,v.videoWidth,v.videoHeight,now);}
 /* source is the camera picture, shown "cover" style on screen */
-function detect(src,vw,vh,now){let res;try{res=tracker.detectForVideo(src,now);}catch(e){return;}
+function detect(src,vw,vh,now){let res;const t0=performance.now();try{res=tracker.detectForVideo(src,now);}catch(e){return;}
+ cost+=(performance.now()-t0-cost)*.2;
  const lm=res.landmarks&&res.landmarks[0];
- if(!lm){if(now-hand.seen>500){hand.on=false;hand.fist=false;hand.charge=0;hand.hist.length=0;status('Show your hand to the camera');}return;}
- const W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),x=u=>u*vw*sc-(vw*sc-W)/2,y=u=>u*vh*sc-(vh*sc-H)/2;
- const h=analyse(lm,vw/vh,now);hand.on=true;hand.x=x(h.cx);hand.y=y(h.cy);hand.lm=lm.map(q=>[x(q.x),y(q.y)]);hand.src=src;hand.sw=vw;hand.sh=vh;
- const state=gesture(h,now);status(state==='push'?'Cast!':hand.fist?'Charging '+Math.round(hand.charge*100)+'%: push to release':P[sel].n+': make a fist to charge');}
+ if(!lm){if(now-hand.seen>500){drop();status('Show your hand to the camera');}return;}
+ hand.src=src;hand.sw=vw;hand.sh=vh;feed(lm,res.worldLandmarks&&res.worldLandmarks[0],vw,vh,now);status(hand.label);}
 
 /* ---- floor AR: copy the WebXR camera texture to a small canvas for the tracker ---- */
 let cap=null;
@@ -1278,20 +1322,25 @@ function capture(gl,tex,cw,ch){const k=384/Math.max(cw,ch),w=Math.round(cw*k),h=
  for(let r=0;r<h;r++)cap.img.data.set(cap.px.subarray((h-1-r)*w*4,(h-r)*w*4),r*w*4); /* GL rows are bottom-up */
  cap.ctx.putImageData(cap.img,0,0);return cap.canvas;}
 function xrHands(gl,binding,view){const now=performance.now();
- if(G.mode()!=='play'||G.paused()){hand.on=false;hand.fist=false;return;}
+ if(G.mode()!=='play'||G.paused()){drop();return;}
  if(!binding||!view.camera){status('Hand gestures need camera access here. Use the buttons.');return;}
  if(!tracker){load();return;}
- if(now-lastRun<80)return;lastRun=now;
+ if(now-lastRun<Math.max(70,gap,Math.min(130,cost*2.5)))return;lastRun=now;
  let c;try{c=capture(gl,binding.getCameraImage(view.camera),view.camera.width,view.camera.height);}catch(e){status('This phone will not share the camera in floor AR.');return;}
  detect(c,c.width,c.height,now);}
 function overlay(g){if(!hand.on||!hand.lm||!hand.src)return;const L=hand.lm,vw=hand.sw,vh=hand.sh,W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),s=Math.hypot(L[9][0]-L[0][0],L[9][1]-L[0][1]),p=new Path2D();
  for(const [a,b,r] of [[0,1,.25],[1,2,.2],[2,3,.17],[3,4,.15],[0,5,.3],[0,9,.35],[0,13,.3],[0,17,.25],[5,9,.25],[9,13,.25],[13,17,.22],[5,6,.17],[6,7,.15],[7,8,.14],[9,10,.17],[10,11,.15],[11,12,.14],[13,14,.17],[14,15,.15],[15,16,.14],[17,18,.15],[18,19,.14],[19,20,.13]])
   for(let i=0;i<=8;i++){const x=L[a][0]+(L[b][0]-L[a][0])*i/8,y=L[a][1]+(L[b][1]-L[a][1])*i/8;p.moveTo(x+s*r,y);p.arc(x,y,s*r,0,6.283);}
  g.save();g.clip(p);g.drawImage(hand.src,(W-vw*sc)/2,(H-vh*sc)/2,vw*sc,vh*sc);g.restore();
- if(hand.fist){g.strokeStyle=P[sel].c;g.lineWidth=4;g.beginPath();g.arc(hand.x,hand.y,s*(.3+hand.charge*.4),0,6.283);g.stroke();}}
-function reset(){ready=[0,0,0,0,0];bombs=[];arcs=[];rings=[];hand.fist=false;hand.charge=0;hand.on=false;bar();}
-let tick=0;function frame(){track();if(++tick%6===0)bar();}
-window.__powers={xrHands,_use:t=>tracker=t,update,render,overlay,frame,reset,cast,select,selected:()=>sel,_gesture:(h,t)=>gesture(h,t),_analyse:analyse,hand};
+ const r=Math.max(34,s*.8),prog=hand.fist?hand.charge:hand.hold,col=hand.fist?P[sel].c:hand.cand===5?'#8dffd0':P[hand.cand||sel].c;
+ g.save();g.lineWidth=5;g.lineCap='round';g.strokeStyle='rgba(0,0,0,.45)';g.beginPath();g.arc(hand.x,hand.y,r,0,6.283);g.stroke();
+ if(prog>0){g.strokeStyle=col;g.beginPath();g.arc(hand.x,hand.y,r,-1.571,-1.571+6.283*prog);g.stroke();}
+ g.font='700 14px system-ui,sans-serif';g.textAlign='center';g.lineWidth=4;g.strokeStyle='rgba(0,0,0,.7)';g.fillStyle='#fff';
+ const half=g.measureText(hand.label).width/2+8,tx=clamp(hand.x,half,W-half),ty=clamp(hand.y-r-12,70,H-20);g.strokeText(hand.label,tx,ty);g.fillText(hand.label,tx,ty);
+ g.restore();}
+function reset(){ready=[0,0,0,0,0];bombs=[];arcs=[];rings=[];shieldUntil=0;shieldReady=0;drop();bar();}
+let tick=0,lastFrame=0;function frame(){const now=performance.now();if(lastFrame)pace(Math.min(100,now-lastFrame));lastFrame=now;track();if(++tick%6===0)bar();}
+window.__powers={xrHands,_use:t=>tracker=t,update,render,overlay,frame,reset,cast,select,selected:()=>sel,_gesture:(h,t)=>gesture(h,t),_analyse:analyse,_feed:feed,_pace:pace,interval:()=>gap,shielded:()=>G.time()<shieldUntil,hand};
 })();
 
 ;
