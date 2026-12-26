@@ -17,29 +17,30 @@ function cast(power=0,aim=null){if(G.mode()!=='play'||G.paused()||G.downed())ret
  if(now<ready[sel])return false;ready[sel]=now+p.cd;const k=1+power;
  const eye=G.eye(),dir=aim||G.fwd();
  if(sel===2){const start=V.add(eye,V.add(V.mul(dir,.5),[0,-.25,0]));bombs.push({p:start,v:V.add(V.mul(dir,7+power*3),[0,2.2,0]),k,t:0});G.tone(160,500,.4,'sawtooth',.12);}
- if(sel===3){let from=V.add(eye,V.add(V.mul(dir,.5),[0,-.3,0])),best=null,bs=.6;const left=targets();
+ if(sel===3){let from=V.add(eye,V.add(V.mul(dir,.5),[0,-.3,0])),best=null,bs=.6;const left=targets().filter(f=>!G.blocked(eye,G.corePos(f)));
    for(const f of left){const d=V.dot(V.norm(V.sub(G.corePos(f),eye)),dir);if(d>bs){bs=d;best=f;}}
    if(!best)arcs.push({a:from,b:V.add(eye,V.mul(dir,8)),t:0});
    for(let i=0;best&&i<3+Math.round(power*4);i++){const at=G.corePos(best);arcs.push({a:from,b:at,t:0});G.damage(best,90*k*(1-i*.1),at);G.burst(at,'#d8c0ff',14,2.5,.07);
-     left.splice(left.indexOf(best),1);from=at;best=null;let near=4.5;for(const f of left){if(f.dead)continue;const d=V.len(V.sub(G.corePos(f),from));if(d<near){near=d;best=f;}}}
+     left.splice(left.indexOf(best),1);from=at;best=null;let near=4.5;for(const f of left){if(f.dead)continue;const d=V.len(V.sub(G.corePos(f),from));if(d<near&&!G.blocked(from,G.corePos(f))){near=d;best=f;}}}
    G.noise(.35,.5,5000);G.tone(1800,90,.3,'square',.1);}
  if(sel===4){rings.push({c:[eye[0],G.floor()+.15,eye[2]],t:0,r:4.5+power*3,k,done:new Set()});G.tone(1400,200,.8,'sine',.16);G.noise(.7,.3,2500);}
  bar();return true;}
 function explode(at,k){const r=2.4*(.7+k*.3);
  G.burst(at,'#ff4a08',50,6,.22,2);G.burst(at,'#ffd060',30,3.5,.18,1);G.burst(at,'#5a2a18',24,2,.35,-.6);G.shatter(at,'#ff7a1a',26,5,.09);
- for(const f of targets()){const c=G.corePos(f),d=V.len(V.sub(c,at))-f.r;if(d<r){G.damage(f,170*k*(1-clamp(d/r,0,1)*.55),c);if(!f.d.boss){const x=f.p[0]-at[0],z=f.p[2]-at[2],l=Math.hypot(x,z)||1,imp=9*(1-d/r*.6)/f.mass;f.vx+=x/l*imp;f.vz+=z/l*imp;}}}
+ for(const f of targets()){const c=G.corePos(f),d=V.len(V.sub(c,at))-f.r;if(d<r&&!G.blocked(at,c)){G.damage(f,170*k*(1-clamp(d/r,0,1)*.55),c);if(!f.d.boss){const x=f.p[0]-at[0],z=f.p[2]-at[2],l=Math.hypot(x,z)||1,imp=9*(1-d/r*.6)/f.mass;f.vx+=x/l*imp;f.vz+=z/l*imp;}}}
  for(const b of G.bolts())if(V.len(V.sub(b.p,at))<r)b.hp=0;
  rings.push({c:[at[0],G.floor()+.1,at[2]],t:0,r,fire:true,done:null});G.shake(.45);G.noise(1,.8,420);G.tone(110,28,.8,'sine',.35);}
 function update(dt){
  if(G.time()<shieldUntil){const eye=G.eye();for(const b of G.bolts())if(b.hp>0&&b.s<.4&&V.len(V.sub(b.p,eye))<1.8){b.hp=0;G.burst(b.p,'#8dffd0',14,2,.06);G.tone(900,1500,.12,'triangle',.08);}}
- for(const b of bombs){b.t+=dt;b.v[1]-=6*dt;b.p=V.add(b.p,V.mul(b.v,dt));
+ for(const b of bombs){b.t+=dt;b.v[1]-=6*dt;const was=b.p;b.p=V.add(b.p,V.mul(b.v,dt));
+  if(G.blocked(was,b.p)){b.dead=true;explode(was,b.k);continue;}
   G.spark(b.p,'#ff6a10',.14,.3);
   const hit=targets().some(f=>V.len(V.sub(G.corePos(f),b.p))<f.r+.25||(Math.hypot(f.p[0]-b.p[0],f.p[2]-b.p[2])<f.r&&b.p[1]<G.floor()+f.y+f.def.height&&b.p[1]>G.floor()+f.y));
   if(hit||b.p[1]<G.floor()+.12||b.t>3){b.dead=true;explode(b.p,b.k);}}
  bombs=bombs.filter(b=>!b.dead);
  for(const a of arcs)a.t+=dt;arcs=arcs.filter(a=>a.t<.35);
  for(const q of rings){q.t+=dt;if(!q.done)continue;const rad=q.r*Math.min(1,q.t/.6);
-  for(const f of targets())if(!q.done.has(f)&&Math.hypot(f.p[0]-q.c[0],f.p[2]-q.c[2])<rad+f.r){q.done.add(f);f.frozen=f.d.boss?1.2:3.5*q.k*.7;G.damage(f,50*q.k,G.corePos(f));G.burst(G.corePos(f),'#d0faff',16,2,.07);}
+  for(const f of targets())if(!q.done.has(f)&&Math.hypot(f.p[0]-q.c[0],f.p[2]-q.c[2])<rad+f.r&&!G.blocked(G.eye(),G.corePos(f))){q.done.add(f);f.frozen=f.d.boss?1.2:3.5*q.k*.7;G.damage(f,50*q.k,G.corePos(f));G.burst(G.corePos(f),'#d0faff',16,2,.07);}
   for(const b of G.bolts())if(Math.hypot(b.p[0]-q.c[0],b.p[2]-q.c[2])<rad)b.hp=0;}
  rings=rings.filter(q=>q.t<.9);
  if(G.holdingBlast()&&sel!==1)cast(0);}
@@ -82,7 +83,7 @@ function analyse(lm,asp,world){const p=world||lm.map(q=>({x:q.x*asp,y:q.y,z:(q.z
  return{fingers,thumb,fist:fingers===0,size,cx:(lm[0].x+lm[9].x)/2,cy:(lm[0].y+lm[9].y)/2};}
 /* ray through the hand's place on screen, snapping gently to an enemy close to it */
 function handAim(x,y){const eye=G.eye();let dir=V.norm(V.sub(G.pointAt(x,y,8),eye)),best=.96;
- for(const f of targets()){const to=V.norm(V.sub(G.corePos(f),eye)),d=V.dot(to,V.norm(V.sub(G.pointAt(x,y,8),eye)));if(d>best){best=d;dir=to;}}
+ for(const f of targets()){if(G.blocked(eye,G.corePos(f)))continue;const to=V.norm(V.sub(G.corePos(f),eye)),d=V.dot(to,V.norm(V.sub(G.pointAt(x,y,8),eye)));if(d>best){best=d;dir=to;}}
  return dir;}
 function gesture(h,now){
  if(now-hand.seen>GAP){hand.hist.length=0;hand.cand=0;hand.hold=0;hand.zeroAt=0;} /* a tracking dropout never counts as movement */
