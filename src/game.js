@@ -84,10 +84,10 @@ function banner(t,sub=''){const net=(window.__net&&window.__net.active?window.__
 function burst(p,col,n=14,sp=2.5,size=.09,grav=3){for(let i=0;i<n&&parts.length<420;i++){const d=V.norm([rand(-1,1),rand(-1,1),rand(-1,1)]);parts.push({p:p.slice(),v:V.mul(d,rand(.3,1)*sp),c:col,s:rand(.5,1.3)*size,life:rand(.35,.8),t:0,g:grav});}}
 
 /* what we know about the real room (filled by room-scan AR) */
-const world={floor:new Map(),block:new Map()};
+const world={floor:new Map(),block:new Map(),wall:new Set(),known:false,reach:Infinity};
 const CELL=.35,cell=(x,z)=>Math.round(x/CELL)+','+Math.round(z/CELL);
 const room={hits:new Map(),bins:new Map(),planes:[],found:false,reticle:null,hit:'pending',next:0,since:0};
-function clearRoom(){window.__occlude&&window.__occlude.clear();world.floor.clear();world.block.clear();room.hits.clear();room.bins.clear();room.planes=[];room.found=false;room.reticle=null;floorY=0;}
+function clearRoom(){window.__occlude&&window.__occlude.clear();world.floor.clear();world.block.clear();world.wall.clear();world.known=false;world.reach=Infinity;room.locked=false;room.hits.clear();room.bins.clear();room.planes=[];room.found=false;room.reticle=null;floorY=0;}
 /* one hit-test pose matrix: column 1 is the surface normal */
 function noteHit(m){const x=m[12],y=m[13],z=m[14],up=m[5],k=cell(x,z);
  if(up>.85?y>eye[1]-.4:Math.abs(up)>.35)return;
@@ -108,30 +108,54 @@ function fillPolygon(pts,map){const xs=pts.map(q=>q[0]),zs=pts.map(q=>q[2]),lo=v
    if(inside)map.set(i+','+j,{x,z});}}
 function fillOutline(pts,map){pts.forEach((a,i)=>{const b=pts[(i+1)%pts.length],n=Math.min(80,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.2))||1;
   for(let k=0;k<=n;k++){const x=a[0]+(b[0]-a[0])*k/n,z=a[2]+(b[2]-a[2])*k/n;map.set(cell(x,z),{x:Math.round(x/CELL)*CELL,z:Math.round(z/CELL)*CELL});}});}
+/* height most hits agree on; used to nudge the floor once a fight has started */
+function agreedFloor(){const B=room.bins;let best=null,bn=39;for(const b of B.keys()){let n=0,sum=0;for(let i=b;i<b+3;i++){const q=B.get(i)||0;n+=q;sum+=q*i*.05;}if(n>bn){bn=n;best=sum/n;}}return best;}
+/* ---- staying inside the room ---- */
+const wallAt=(x,z)=>world.wall.has(cell(x,z));
+/* no detected wall on the straight line from a to b */
+function crossFree(ax,az,bx,bz){if(!world.wall.size)return true;const n=Math.ceil(Math.hypot(bx-ax,bz-az)/.15);for(let i=1;i<=n;i++)if(wallAt(ax+(bx-ax)*i/n,az+(bz-az)*i/n))return false;return true;}
+const clear=(x,z)=>crossFree(eye[0],eye[2],x,z);
+function onFloor(x,z){if(wallAt(x,z))return false;if(!world.known)return true;const i=Math.round(x/CELL),j=Math.round(z/CELL);
+ for(let a=i-2;a<=i+2;a++)for(let b=j-2;b<=j+2;b++)if(Math.hypot(x-a*CELL,z-b*CELL)<.6&&world.floor.has(a+','+b))return true;return false;}
+function blockedAt(x,z,rad){const d=Math.min(rad,.6)*.6+.18,i=Math.round(x/CELL),j=Math.round(z/CELL);
+ for(let a=i-2;a<=i+2;a++)for(let b=j-2;b<=j+2;b++)if(world.block.has(a+','+b)&&Math.hypot(x-a*CELL,z-b*CELL)<d)return true;return false;}
+const inRoom=(x,z,rad)=>onFloor(x,z)&&clear(x,z)&&!blockedAt(x,z,rad);
+/* draw a point back toward the player until no wall is in between */
+function pull(p){for(let i=0;i<8&&!clear(p[0],p[2]);i++){p[0]=eye[0]+(p[0]-eye[0])*.75;p[2]=eye[2]+(p[2]-eye[2])*.75;}return p;}
+/* undo a step that went through a wall or off the floor, sliding along it if possible */
+function confine(f){const o=f.ok,ok=(x,z)=>onFloor(x,z)&&(!o||crossFree(o[0],o[1],x,z));
+ if(o&&onFloor(o[0],o[1])&&!ok(f.p[0],f.p[2])){if(ok(f.p[0],o[1])){f.p[2]=o[1];f.vz=0;}else if(ok(o[0],f.p[2])){f.p[0]=o[0];f.vx=0;}else{f.p[0]=o[0];f.p[2]=o[1];f.vx=f.vz=0;}}
+ if(onFloor(f.p[0],f.p[2]))f.ok=[f.p[0],f.p[2]];}
 /* rebuild world.floor / world.block from hit tests and planes */
 function mapRoom(){const flat=room.planes.filter(p=>p.flat&&p.y<eye[1]-.6&&p.y>eye[1]-2.4),named=flat.filter(p=>p.label==='floor');
  const ys=(named.length?named:flat.filter(p=>p.area>.6)).map(p=>p.y),h=hitFloor();if(h!==null)ys.push(h);
- room.found=ys.length>0;if(room.found)floorY=Math.min(...ys);
- world.floor.clear();world.block.clear();
+  /* free to settle while scanning; locked once the rift is open, then only slow, well-supported changes */
+ if(!room.locked){room.found=ys.length>0;if(room.found){floorY=Math.min(...ys);room.locked=mode==='play';}}
+ else{const a=agreedFloor();if(a!==null&&Math.abs(a-floorY)<.3)floorY+=clamp(a-floorY,-.01,.01);}
+ world.floor.clear();world.block.clear();world.wall.clear();
  for(const[k,c]of room.hits){const rise=c.y-floorY;
   if(c.n&&Math.abs(rise)<.15)world.floor.set(k,{x:c.x,z:c.z});
-  if((c.n>=4&&rise>.2&&rise<1.3)||(c.wall>=4&&c.top>floorY+.1))world.block.set(k,{x:c.x,z:c.z});}
+  if((c.n>=4&&rise>.2&&rise<1.3)||(c.wall>=4&&c.top>floorY+.1))world.block.set(k,{x:c.x,z:c.z});
+  if(c.wall>=4&&c.top>floorY+1.2)world.wall.add(k);}
  for(const p of room.planes){if(p.flat){const rise=p.y-floorY;if(Math.abs(rise)<.15)fillPolygon(p.pts,world.floor);else if(rise>.2&&rise<1.3)fillPolygon(p.pts,world.block);}
-  else if(p.low<floorY+1.2)fillOutline(p.pts,world.block);}
+  else if(p.low<floorY+1.2){fillOutline(p.pts,world.block);if(Math.max(...p.pts.map(q=>q[1]))>floorY+1.4){const m=new Map();fillOutline(p.pts,m);for(const k of m.keys())world.wall.add(k);}}}
  /* where the player is standing is free by definition */
- for(const[k,o]of world.block)if(Math.hypot(o.x-eye[0],o.z-eye[2])<.3)world.block.delete(k);}
-function findSpawn(rad,boss){const spread=boss?.25:S.wave<3?1.6:Math.PI,h=heading();let best=null,bs=-1e9;
- for(let i=0;i<40;i++){const a=h+rand(-spread,spread),r=boss?rand(6.5,8):xr?rand(2,4.8):rand(3.2,6);
-  const x=eye[0]+Math.sin(a)*r,z=eye[2]-Math.cos(a)*r;let score=Math.random();
+ for(const[k,o]of world.block)if(Math.hypot(o.x-eye[0],o.z-eye[2])<.3){world.block.delete(k);world.wall.delete(k);}
+ world.known=world.floor.size>=20;
+ const ei=Math.round(eye[0]/CELL),ej=Math.round(eye[2]/CELL);for(let i=ei-1;i<=ei+1;i++)for(let j=ej-1;j<=ej+1;j++)world.floor.set(i+','+j,{x:i*CELL,z:j*CELL});
+ /* how far from the player the mapped room reaches */
+ let far=1.5;if(world.known)for(const q of world.floor.values()){const d=Math.hypot(q.x-eye[0],q.z-eye[2]);if(d>far&&clear(q.x,q.z))far=d;}world.reach=world.known?far:Infinity;}
+function findSpawn(rad,boss,near,far,arc){const spread=arc||(boss?.25:S.wave<3?1.6:Math.PI),h=heading(),R_=world.reach;let best=null,bs=-1e9;
+ const hi=Math.min(far||(boss?8:xr?4.8:6),R_),lo=Math.min(near||(boss?6.5:xr?2:3.2),R_*.6);
+ for(let i=0;i<120;i++){if(i===40&&best)break;const wide=i>=40,a=h+(wide?rand(-Math.PI,Math.PI):rand(-spread,spread)),r=wide?rand(Math.min(.9,lo),hi):rand(lo,hi);
+  const x=eye[0]+Math.sin(a)*r,z=eye[2]-Math.cos(a)*r;if(!inRoom(x,z,rad))continue;let score=Math.random()+(wide?r*.5:0);
   for(const f of foes){const g=Math.hypot(x-f.p[0],z-f.p[2])-(rad+f.r);if(g<.4)score-=3*(.4-g);const da=Math.atan2(x-eye[0],z-eye[2])-Math.atan2(f.p[0]-eye[0],f.p[2]-eye[2]);if(Math.cos(da)>.82)score-=1.5;}
-  for(const o of world.block.values())if(Math.hypot(x-o.x,z-o.z)<rad+.2)score-=4;
-  /* not behind a wall or sofa */
-  if(world.block.size)for(let t=.5;t<r;t+=.3)if(world.block.has(cell(eye[0]+Math.sin(a)*t,eye[2]-Math.cos(a)*t))){score-=3;break;}
-  if(world.floor.size){let near=9;for(const q of world.floor.values())near=Math.min(near,Math.hypot(x-q.x,z-q.z));score+=near<.6?3:-Math.min(near,3);}
   if(score>bs){bs=score;best=[x,floorY,z];}}
+ if(!best){const p=pull([eye[0]+Math.sin(h)*2,floorY,eye[2]-Math.cos(h)*2]);best=p;}
  return best;}
 function spawn(id,at,quiet){const d=E[id],def=R.defs[id];let p=at;
- if(!p)p=findSpawn(def.radius,d.boss);
+ const guest=window.__net&&window.__net.active&&window.__net.guest;
+ if(!p||(!guest&&!inRoom(p[0],p[2],def.radius)))p=findSpawn(def.radius,d.boss);
  const f={nid:++netId,id,d,def,inst:R.instance(id),p:p.slice(),y:d.fly||0,yaw:Math.atan2(eye[0]-p[0],eye[2]-p[2]),hp:d.hp,max:d.hp,born:0,t:rand(0,9),walk:0,move:0,attack:0,cd:rand(1.5,3),hit:0,dead:0,fly:0,phase:0,pt:0,alpha:1,expose:0,side:pick([-1,1]),r:def.radius,vx:0,vz:0,mass:Math.max(1,d.hp/90)};
  foes.push(f);if(!quiet){sfx.spawn();if(d.boss){sfx.roar();banner(d.n.toUpperCase(),id==='void_titan'?'Shoot the charging orb to stop the collapse':'Shoot down the meteors');}}
  burst([p[0],floorY+.1,p[2]],def.color,26,2.2,.13,-1);return f;}
@@ -168,10 +192,13 @@ function bolt(from,speed,col,dmg,size=.14,hp=1,homing=.8){bolts.push({nid:++netI
 /* ---- enemy brains ---- */
 function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4);f.expose=Math.max(0,f.expose-dt);
  if(f.dead){f.dead+=dt;return;}if(f.born<1)return;
- if(f.frozen>0){f.frozen-=dt;f.t-=dt;const k=Math.pow(.02,dt);f.vx*=k;f.vz*=k;f.p[0]+=f.vx*dt;f.p[2]+=f.vz*dt;return;}
+ /* a monster hidden behind a wall or outside the room for a while comes back in, so every fight can be finished */
+ f.lost=!onFloor(f.p[0],f.p[2])||!clear(f.p[0],f.p[2])||(window.__occlude&&window.__occlude.blocked(eye,corePos(f)))?(f.lost||0)+dt:0;
+ if(f.lost>4){burst(corePos(f),f.def.color,16,1.5);f.p=findSpawn(f.r,false,d.boss?2:0,d.boss?5:0,d.boss?1:0);f.ok=null;f.lost=0;f.vx=f.vz=0;burst(corePos(f),f.def.color,20,1.5);}
+ if(f.frozen>0){f.frozen-=dt;f.t-=dt;const k=Math.pow(.02,dt);f.vx*=k;f.vz*=k;f.p[0]+=f.vx*dt;f.p[2]+=f.vz*dt;confine(f);return;}
  const to=[eye[0]-f.p[0],0,eye[2]-f.p[2]],dist=Math.hypot(to[0],to[2]),dir=[to[0]/(dist||1),0,to[2]/(dist||1)],side=[dir[2],0,-dir[0]];
  let turn=Math.atan2(to[0],to[2])-f.yaw;turn=Math.atan2(Math.sin(turn),Math.cos(turn));f.yaw+=turn*Math.min(1,dt*5);
- let mv=0,sm=0;const rng=(d.range||2)+f.r*.4;f.cd-=dt;
+ let mv=0,sm=0;const near=clamp(world.reach/5.5,.35,1),rng=Math.min((d.range||2),Math.max(1,world.reach-1))+f.r*.4;f.cd-=dt;
  const attack=(dur,fn)=>{if(!f.attack&&f.cd<=0){f.attack=.001;f.dur=dur;f.fn=fn;f.done=false;}};
  const melee=()=>{if(Math.hypot(eye[0]-f.p[0],eye[2]-f.p[2])<rng+.7){hurt(d.dmg);burst(V.add(eye,V.mul(fwd(),1)),f.def.color,8,1,.05);}};
  switch(d.ai){
@@ -179,32 +206,37 @@ function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4)
   case'dodge':if(dist>rng){mv=1;sm=Math.sin(f.t*2.6)*1.1;}else attack(1,melee);break;
   case'charge':if(dist>rng){mv=dist<3.6&&Math.sin(f.t*1.3)>.2?2.6:1;}else attack(1.6,()=>{melee();shake=.3;burst([f.p[0]+dir[0],floorY+.1,f.p[2]+dir[2]],'#ff7a1a',30,3,.11);});break;
   case'golem':if(dist>rng)mv=1;else attack(2.1,()=>{melee();shake=.45;f.expose=3;burst([f.p[0]+dir[0],floorY+.1,f.p[2]+dir[2]],'#6fc4ff',34,3,.12);});
-   if(dist>rng&&dist>4&&f.cd<=0&&!f.attack)attack(1.8,()=>{bolt(corePos(f),3,'#6fc4ff',14,.25,2,0);f.expose=2;});break;
+   if(dist>rng&&dist>4*near&&f.cd<=0&&!f.attack)attack(1.8,()=>{bolt(corePos(f),3,'#6fc4ff',14,.25,2,0);f.expose=2;});break;
   case'guard':if(dist>rng)mv=1;else attack(1.7,()=>{melee();shake=.35;f.expose=1.6;});break;
   case'wraith':if(dist>rng+.5)mv=1;else if(dist<rng-1)mv=-1;sm=f.side*.7;f.y=.25+Math.sin(f.t*1.7)*.25;
    attack(1.3,()=>bolt(corePos(f),3.6,'#b050ff',d.dmg));f.pt+=dt;
-   if(f.pt>5&&!f.attack){f.alpha=Math.max(0,1-(f.pt-5)*3);if(f.pt>5.8){burst(corePos(f),'#8a20ff',16,1.5);const a=heading()+rand(-1.3,1.3),r=rand(3,5);f.p=[eye[0]+Math.sin(a)*r,floorY,eye[2]-Math.cos(a)*r];f.pt=0;burst(corePos(f),'#8a20ff',20,1.5);}}else f.alpha=Math.min(1,f.alpha+dt*2);break;
-  case'mage':if(dist>5.5)mv=1;else if(dist<3.5)mv=-1;sm=Math.sin(f.t*.7)*.5;f.y=.12;
+   if(f.pt>5&&!f.attack){f.alpha=Math.max(0,1-(f.pt-5)*3);if(f.pt>5.8){burst(corePos(f),'#8a20ff',16,1.5);f.p=findSpawn(f.r,false,3,5,1.3);f.ok=null;f.pt=0;burst(corePos(f),'#8a20ff',20,1.5);}}else f.alpha=Math.min(1,f.alpha+dt*2);break;
+  case'mage':if(dist>5.5*near)mv=1;else if(dist<3.5*near)mv=-1;sm=Math.sin(f.t*.7)*.5;f.y=.12;
    attack(2.2,()=>{bolt(corePos(f),2.6,'#d070ff',d.dmg,.2,1,1.6);});f.pt+=dt;
-   if(f.pt>9&&!f.attack){burst(corePos(f),'#c05cff',22);const a=heading()+rand(-1.2,1.2),r=rand(4,6);f.p=[eye[0]+Math.sin(a)*r,floorY,eye[2]-Math.cos(a)*r];f.pt=0;burst(corePos(f),'#c05cff',22);}break;
+   if(f.pt>9&&!f.attack){burst(corePos(f),'#c05cff',22);f.p=findSpawn(f.r,false,4,6,1.2);f.ok=null;f.pt=0;burst(corePos(f),'#c05cff',22);}break;
   case'plague':if(f.pt>0){f.pt-=dt;mv=-1.3;}else if(dist>rng)mv=1;else attack(1.3,()=>{melee();clouds.push({p:[f.p[0],floorY+.5,f.p[2]],t:0});f.pt=1.6;});
    if(!f.attack&&f.cd<=0&&dist>3){attack(1.4,()=>bolt(corePos(f),3,'#7dff3a',8,.2,1,.3));}break;
   case'dragon':{const enr=f.hp<f.max*.45;f.pt+=dt;
-   if(f.phase===0){f.fly=Math.min(1,f.fly+dt);f.y+=(1.3-f.y)*dt;const a=Math.atan2(f.p[0]-eye[0],-(f.p[2]-eye[2]))+dt*(enr?.42:.28)*f.side,r=7.5;f.p[0]=eye[0]+Math.sin(a)*r;f.p[2]=eye[2]-Math.cos(a)*r;f.move=0;
-    attack(1.8,()=>{for(let i=0;i<(enr?5:3);i++){const s=[eye[0]+rand(-4,4),floorY+rand(3,4.5),eye[2]+(f.p[2]-eye[2])*.6+rand(-2,2)];bolt(s,rand(1.7,2.6),'#ff6a10',8,.28,1,0);}sfx.roar();});
+   if(f.phase===0){f.fly=Math.min(1,f.fly+dt);/* circle as wide as the room allows; hover higher when close */
+    const big=clamp(world.reach-.4,1.5,7.5),was=Math.atan2(f.p[0]-eye[0],-(f.p[2]-eye[2]));f.y+=(1.3+(7.5-big)*.1-f.y)*dt;f.move=0;
+    orbit:for(const k of[1,.75,.5])for(const way of[f.side,-f.side]){const a=was+dt*(enr?.42:.28)*way,x=eye[0]+Math.sin(a)*big*k,z=eye[2]-Math.cos(a)*big*k;if(onFloor(x,z)&&clear(x,z)){f.p[0]=x;f.p[2]=z;f.side=way;break orbit;}}
+    attack(1.8,()=>{for(let i=0;i<(enr?5:3);i++){const s=[eye[0]+rand(-4,4),floorY+rand(3,4.5),eye[2]+(f.p[2]-eye[2])*.6+rand(-2,2)];pull(s);bolt(s,rand(1.7,2.6),'#ff6a10',8,.28,1,0);}sfx.roar();});
     if(f.pt>(enr?9:12)){f.phase=1;f.pt=0;banner('It lands!','Strike now');}}
-   else{f.fly=Math.max(0,f.fly-dt*1.3);f.y*=1-dt*2.5;if(dist>5)mv=1.2;else if(dist<4)mv=-1;
+   else{f.fly=Math.max(0,f.fly-dt*1.3);f.y*=1-dt*2.5;if(dist>5*near)mv=1.2;else if(dist<4*near)mv=-1;
     attack(2.6,()=>{f.breath=1.3;sfx.roar();});if(f.pt>11){f.phase=0;f.pt=0;f.side*=-1;sfx.roar();}}
    if(f.breath>0){f.breath-=dt;const m=V.add(corePos(f),[dir[0]*1.2,.75,dir[2]*1.2]),aim=V.norm(V.sub([eye[0],eye[1]-.35,eye[2]],m));
     for(let i=0;i<4&&parts.length<420;i++)parts.push({p:m.slice(),v:V.mul(V.norm(V.add(aim,[rand(-.16,.16),rand(-.16,.16),rand(-.16,.16)])),rand(4,6)),c:pick(['#ff4a08','#ff9a18','#ffd060']),s:rand(.12,.26),life:dist/5,t:0,g:0});
     f.tick=(f.tick||0)+dt;if(f.tick>.45){f.tick=0;hurt(6);}}break;}
-  case'titan':{const enr=f.hp<f.max*.5;f.y=.15+Math.sin(f.t*.8)*.12;if(dist>6)mv=1;f.pt+=dt;
+  case'titan':{const enr=f.hp<f.max*.5;f.y=.15+Math.sin(f.t*.8)*.12;if(dist>6*near)mv=1;f.pt+=dt;
    attack(2.2,()=>{for(const sx of enr?[-1,0,1]:[-1,1])bolt(V.add(corePos(f),V.add(V.mul(side,sx*1.3),[0,rand(-.5,.5),0])),enr?3.2:2.5,'#c060ff',9,.2,1,1);});
    if(f.pt>(enr?7:10)){f.pt=0;f.phase++;
     if(f.phase%2){const n=foes.filter(x=>x.id==='void_spawn'&&!x.dead).length;for(let i=0;i<Math.min(3,5-n);i++){const c=corePos(f);spawn('void_spawn',[c[0]+side[0]*(i-1)*1.4+dir[0],floorY,c[2]+side[2]*(i-1)*1.4+dir[2]],true);}banner('The Titan summons');}
     else{bolt(V.add(corePos(f),V.mul(dir,1.2)),.75,'#ff40ff',35,.6,7,.2);banner('VOID COLLAPSE','Shoot the orb before it reaches you');sfx.roar();}}break;}
  }
- if(!d.boss){if(dist<3.5||f.hp<f.max)f.awake=true;if(!f.awake){mv=0;sm=0;f.attack=0;f.pt=0;}}
+ if(!d.boss){if(!f.awake){const c=corePos(f),q=project(c);if(q.front&&q.x>0&&q.x<W&&q.y>0&&q.y<H&&!(window.__occlude&&window.__occlude.blocked(eye,c)))f.seen=(f.seen||0)+dt;
+   /* close, hurt, watched for a second, or just tired of waiting */
+   if(dist<3.5||f.hp<f.max||f.seen>1||f.born>7){f.awake=true;tone(220,70,.5,'sawtooth',.12);}}
+  if(!f.awake){mv=0;sm=0;f.attack=0;f.pt=0;}}
  if(f.attack){const prev=f.attack;f.attack+=dt/f.dur;if(!f.done&&f.attack>=.7){f.done=true;f.fn();}if(f.attack>=1){f.attack=0;f.cd=rand(1.6,3.2)*(d.boss?.8:1);}mv*=.15;sm*=.15;}
  const slow=f.hit>.5?.35:1,chase=mv>0&&dist>7&&!d.boss?1.9:1,sp=d.spd*slow*chase;
  /* momentum: enemies accelerate toward where they want to go; knockback decays the same way */
@@ -212,16 +244,18 @@ function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4)
  f.vx+=((dir[0]*mv+side[0]*sm*.6)*sp-f.vx)*k;f.vz+=((dir[2]*mv+side[2]*sm*.6)*sp-f.vz)*k;
  f.p[0]+=f.vx*dt;f.p[2]+=f.vz*dt;
  const push=(x,z,min)=>{const dx=f.p[0]-x,dz=f.p[2]-z,l=Math.hypot(dx,dz);if(l<min&&l>.001){f.p[0]+=dx/l*(min-l);f.p[2]+=dz/l*(min-l);return[dx/l,dz/l];}};
+ for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-o.p[0],z=f.p[2]-o.p[2],l=Math.hypot(x,z),m=(f.r+o.r)*.9;if(l<m&&l>.001){const w=o.mass/(f.mass+o.mass);f.p[0]+=x/l*(m-l)*w;f.p[2]+=z/l*(m-l)*w;}}
+ if(f.awake)for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-eye[0],z=f.p[2]-eye[2],a=Math.atan2(x,z),gap=a-Math.atan2(o.p[0]-eye[0],o.p[2]-eye[2]);
+  if(Math.cos(gap)>.86){const n=a+(Math.sin(gap)<0?-1:1)*dt*.6,r=Math.hypot(x,z);f.p[0]=eye[0]+Math.sin(n)*r;f.p[2]=eye[2]+Math.cos(n)*r;}}
  push(eye[0],eye[2],f.r+.4);
  if(!d.fly&&f.y<.5&&!d.boss){let nx=0,nz=0;for(const o of world.block.values()){const n=push(o.x,o.z,f.r*.6+.18);if(n){nx+=n[0];nz+=n[1];}}
   /* slide around the obstacle, and try the other way if that gets no closer */
   if(nx||nz){const l=Math.hypot(nx,nz)||1;f.slide=f.slide||f.side;f.p[0]-=nz/l*f.slide*sp*dt;f.p[2]+=nx/l*f.slide*sp*dt;
    f.stuck=(f.stuck||0)+dt;if(!(dist>f.near-.3)){f.near=dist;f.stuck=0;}else if(f.stuck>2.5){f.slide*=-1;f.stuck=0;f.near=dist;}}}
- if(dist>30&&!d.boss){f.p=findSpawn(f.r,false);f.born=0;f.vx=f.vz=0;}
+ confine(f);
+ if(dist>30&&!d.boss){f.p=findSpawn(f.r,false);f.ok=null;f.born=0;f.vx=f.vz=0;}
  const real=Math.hypot(f.vx,f.vz);f.move+=(Math.min(1,real/(d.spd*.8))-f.move)*Math.min(1,dt*6);f.walk+=dt*Math.max(real*4.2/Math.max(.6,f.def.height*.55),f.move*2);
- for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-o.p[0],z=f.p[2]-o.p[2],l=Math.hypot(x,z),m=(f.r+o.r)*.9;if(l<m&&l>.001){const w=o.mass/(f.mass+o.mass);f.p[0]+=x/l*(m-l)*w;f.p[2]+=z/l*(m-l)*w;}}
- if(f.awake)for(const o of foes)if(o!==f&&!o.dead&&!o.d.boss){const x=f.p[0]-eye[0],z=f.p[2]-eye[2],a=Math.atan2(x,z),gap=a-Math.atan2(o.p[0]-eye[0],o.p[2]-eye[2]);
-  if(Math.cos(gap)>.86){const n=a+(Math.sin(gap)<0?-1:1)*dt*.6,r=Math.hypot(x,z);f.p[0]=eye[0]+Math.sin(n)*r;f.p[2]=eye[2]+Math.cos(n)*r;}}}
+}
 
 /* ---- update ---- */
 function segDist(a,b,p){const ab=V.sub(b,a),t=clamp(V.dot(V.sub(p,a),ab)/(V.dot(ab,ab)||1),0,1),q=V.add(a,V.mul(ab,t));return[V.len(V.sub(p,q)),q];}
@@ -348,7 +382,7 @@ function drawScan(){let n=0;for(const q of world.floor.values()){if(++n>250)brea
  n=0;for(const q of world.block.values()){if(++n>250)break;R.glow([q.x,floorY+.05,q.z],.04,'#ff7a1a',.7);}
  const m=room.reticle;if(!m)return;const col=scanReady()?'#8dffb0':'#ffb070';
  for(let i=0;i<32;i++){const a=i/32*TAU;R.glow(M.point(m,[Math.cos(a)*.18,.01,Math.sin(a)*.18]),.035,col,1);}R.glow(M.point(m,[0,.01,0]),.05,col,1);}
-function openRift(){if(!scanReady())return;const m=room.reticle;$('scan').hidden=true;begin();
+function openRift(){if(!scanReady())return;room.locked=room.found;const m=room.reticle;$('scan').hidden=true;begin();
  const at=m&&m[5]>.85?[m[12],floorY+.1,m[14]]:V.add(eye,[fwd()[0]*2,floorY+.1-eye[1],fwd()[2]*2]);burst(at,'#a060ff',60,2.5,.16,-1);sfx.roar();}
 async function startXR(){if(starting||xr)return;starting=true;unlock();const gl=R.gl;let s=null;try{
   s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['hit-test','plane-detection','dom-overlay','camera-access','depth-sensing'],depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']},domOverlay:{root:$('app')}});
@@ -408,6 +442,7 @@ window.__game={xr:()=>!!xr,downed:()=>S.hp<=0,foes:()=>foes,bolts:()=>bolts,mode
  spark:(p,c,s,life)=>{if(parts.length<420)parts.push({p:p.slice(),v:[rand(-.3,.3),rand(-.3,.3),rand(-.3,.3)],c,s,life,t:0,g:0});},
  fire:d=>fire(d||fwd()),volley(n,dir){const d=dir||fwd(),r=[camM[0],camM[1],camM[2]];for(let i=0;i<n;i++){cool=0;fire(V.norm(V.add(d,V.mul(r,(i-(n-1)/2)*.09))));}},
  pointAt:(x,y,dist)=>V.add(eye,V.mul(rayAt(x,y),dist))};
+window.__room={world,room,mapRoom,clearRoom,noteHit,findSpawn,inRoom,spawn,think};
 window.__core={ORDER,get foes(){return foes;},set foes(v){foes=v;},get bolts(){return bolts;},set bolts(v){bolts=v;},get clouds(){return clouds;},set clouds(v){clouds=v;},
  get eye(){return eye;},set eye(v){eye=v;},set swarm(v){swarm=v;},S:()=>S,mode:()=>mode,floor:()=>floorY,fwd,corePos,spawn,think,damage,hurt,end,begin,menu,show,banner,burst,stopCamera,unlock,
  message:t=>$('msg').textContent=t,
