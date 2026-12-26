@@ -72,9 +72,11 @@ jobs:
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.7.tres
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/debug.keystore GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
-          ~/godot --headless --path android/godot --import
-          ~/godot --headless --path android/godot -s test.gd
-          ~/godot --headless --path android/godot --install-android-build-template --export-debug Android "$GITHUB_WORKSPACE/riftduel.apk"
+          # Headless Godot can abort while shutting down, so each result is checked directly.
+          ~/godot --headless --path android/godot --import || echo "import exited $?"
+          ~/godot --headless --path android/godot -s test.gd > test.log 2>&1 || true
+          cat test.log && grep -q "TEST PASS" test.log
+          ~/godot --headless --path android/godot --install-android-build-template --export-debug Android "$GITHUB_WORKSPACE/riftduel.apk" || echo "export exited $?"
           test -s riftduel.apk
           unzip -l riftduel.apk | grep '\.so'
           for lib in librift_godot libARCorePlugin libarcore_sdk; do unzip -l riftduel.apk | grep -q $lib; done
