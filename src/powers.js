@@ -29,7 +29,7 @@ function explode(at,k){const r=2.4*(.7+k*.3);
  G.burst(at,'#ff4a08',50,6,.22,2);G.burst(at,'#ffd060',30,3.5,.18,1);G.burst(at,'#5a2a18',24,2,.35,-.6);G.shatter(at,'#ff7a1a',26,5,.09);
  for(const f of targets()){const c=G.corePos(f),d=V.len(V.sub(c,at))-f.r;if(d<r&&!G.blocked(at,c)){G.damage(f,170*k*(1-clamp(d/r,0,1)*.55),c);if(!f.d.boss){const x=f.p[0]-at[0],z=f.p[2]-at[2],l=Math.hypot(x,z)||1,imp=9*(1-d/r*.6)/f.mass;f.vx+=x/l*imp;f.vz+=z/l*imp;}}}
  for(const b of G.bolts())if(V.len(V.sub(b.p,at))<r)b.hp=0;
- rings.push({c:[at[0],G.floor()+.1,at[2]],t:0,r,fire:true,done:null});G.shake(.45);G.noise(1,.8,420);G.tone(110,28,.8,'sine',.35);}
+ rings.push({c:[at[0],G.floor()+.1,at[2]],t:0,r,fire:true,done:null});G.shake(.45);G.buzz(60);G.noise(1,.8,420);G.tone(110,28,.8,'sine',.35);}
 function update(dt){
  if(G.time()<shieldUntil){const eye=G.eye();for(const b of G.bolts())if(b.hp>0&&b.s<.4&&V.len(V.sub(b.p,eye))<1.8){b.hp=0;G.burst(b.p,'#8dffd0',14,2,.06);G.tone(900,1500,.12,'triangle',.08);}}
  for(const b of bombs){b.t+=dt;b.v[1]-=6*dt;const was=b.p;b.p=V.add(b.p,V.mul(b.v,dt));
