@@ -57,6 +57,11 @@ The current monster game stays; Rift Duel is a new mode in the menu.
 - WebXR features in Chrome: https://developers.google.com/ar/develop/webxr/arcore-comparison
 - WebKit WebXR tracking: https://bugs.webkit.org/show_bug.cgi?id=208988
 
+## Decision (26 Dec 2026): Rust
+The owner chose Rust for the native app, replacing the Kotlin recommendation below. SceneView is a
+Kotlin library, so the Android shell must reach ARCore from Rust through its C API, or keep a thin
+Kotlin layer around the Rust core. To be settled by the first test APK. Core is in `rust/`.
+
 ## Native app research (26 Dec 2026)
 The team is free to leave the web. Constraint: the owner has no laptop, so builds must happen in the cloud.
 

@@ -1,0 +1,7 @@
+[package]
+name = "rift-core"
+version = "0.1.0"
+edition = "2021"
+description = "Platform-independent game rules for Rift Duel"
+
+[dependencies]
