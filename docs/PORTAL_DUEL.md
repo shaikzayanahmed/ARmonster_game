@@ -56,3 +56,27 @@ The current monster game stays; Rift Duel is a new mode in the menu.
 ## References
 - WebXR features in Chrome: https://developers.google.com/ar/develop/webxr/arcore-comparison
 - WebKit WebXR tracking: https://bugs.webkit.org/show_bug.cgi?id=208988
+
+## Native app research (26 Dec 2026)
+The team is free to leave the web. Constraint: the owner has no laptop, so builds must happen in the cloud.
+
+| Option | For | Against |
+|---|---|---|
+| **Android native: Kotlin + ARCore + Filament (SceneView)** (recommended) | Full plane finding and Depth API; no engine licence; APK can be built by GitHub Actions | Android only; game code must be rewritten |
+| Unity + AR Foundation | Android and iPhone; strongest game tools | Cloud builds need a Unity licence, and manual activation of Personal licences was dropped; hard without a computer |
+| Godot | Free, light | Phone AR support not confirmed by this research |
+| Niantic Spatial SDK | Made for spatial meshing | Lightship is winding down and shared AR stopped in NSDK 3.17; phone meshing and price not confirmed |
+| iPhone native | LiDAR models can mesh a room | Needs a Mac-based build and paid Apple developer account to share |
+
+What native does not fix: without a depth sensor, the room copy stays approximate.
+Not verified: that SceneView covers everything needed, and that our APK builds in Actions. Prove both first.
+
+### Phase 0 for native
+A small APK that opens the camera, finds floor and walls, and draws the room as boxes.
+Built by GitHub Actions, downloaded and installed on the owner's phone.
+
+References:
+- https://developers.google.com/ar/develop/unity-arf/features
+- https://github.com/sceneview/sceneview
+- https://discussions.unity.com/t/unity-no-longer-supports-manual-activation-of-personal-licenses/926760
+- https://www.reactvision.xyz/niantic-lightship-alternative/ (a competitor's page)
