@@ -84,5 +84,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view test-apk >/dev/null 2>&1 || gh release create test-apk --prerelease --title "Rift Duel test app" --notes "Test build for ARCore phones. Uninstall the old one first if Android refuses the update."
+          gh release view test-apk >/dev/null 2>&1 || gh release create test-apk --latest --title "Rift Duel test app" --notes "Test build for ARCore phones. Uninstall the old one first if Android refuses the update."
           gh release upload test-apk riftduel.apk --clobber
