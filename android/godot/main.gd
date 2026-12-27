@@ -50,6 +50,9 @@ var their_yaw := 0.0
 var their_end := PackedFloat32Array()
 var floor_y := INF
 var portal_height := 1.3
+# The ARCore anchor that holds the portal to a real surface, or -1 while it floats.
+var anchor := -1
+var anchor_local := Transform3D()
 
 
 func _ready() -> void:
@@ -147,7 +150,7 @@ func _build_ui() -> void:
 	status.offset_left = -60
 	status.offset_right = -60
 	status.offset_top = 30
-	_button("OPEN PORTAL", open_portal_ahead)
+	_button("OPEN PORTAL", open_here)
 	mode_button = _button("Tap places: PORTAL", _toggle_mode)
 	_button("Load room scan", _pick_scan)
 	_button("Turn their room", turn_their_room)
@@ -244,6 +247,8 @@ func turn_their_room() -> void:
 
 # Opens your end. `yaw` is the way the portal faces.
 func open_portal(center: Vector3, yaw: float) -> void:
+	_release(anchor)
+	anchor = -1
 	var base: float = floor_y if floor_y < INF else camera.global_position.y - 1.4
 	portal_height = clampf(center.y - base, 0.6, 2.2)
 	_update_their_end()
@@ -252,6 +257,34 @@ func open_portal(center: Vector3, yaw: float) -> void:
 	portal_node.rotation = Vector3(0, yaw, 0)
 	portal_node.visible = true
 	other.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+# Puts the portal on whatever real surface is under the +, so that it stays there.
+func open_here() -> void:
+	if ar_on:
+		var middle := get_viewport().get_visible_rect().size / 2.0
+		var hit: Dictionary = ARCoreInterfaceInstance.get_interface().hit_test_plane(middle.x, middle.y)
+		if hit.hit:
+			_portal_on(hit.transform, hit.get("anchor_id", -1))
+			return
+	open_portal_ahead()
+	say("Floating, so it may seem to slide. Move the phone over the surface, then press again")
+
+
+func _release(id: int) -> void:
+	if id >= 0 and ar_on:
+		ARCoreInterfaceInstance.get_interface().remove_anchor(id)
+
+
+# ARCore keeps correcting where real things are; the portal moves with its anchor.
+func follow(surface: Transform3D) -> void:
+	var t := surface * anchor_local
+	var yaw := atan2(t.basis.z.x, t.basis.z.z)
+	if t.origin.distance_to(portal_node.position) < 0.002 and absf(angle_difference(portal_node.rotation.y, yaw)) < 0.002:
+		return
+	portal_node.position = t.origin
+	portal_node.rotation = Vector3(0, yaw, 0)
+	world.move_my_end(t.origin, yaw, RADIUS)
 
 
 # Works without any detected wall: two metres in front of you, facing you.
@@ -287,27 +320,34 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var hit: Dictionary = ARCoreInterfaceInstance.get_interface().hit_test_plane(event.position.x, event.position.y)
 	if hit.hit:
-		tap_surface(hit.transform)
+		tap_surface(hit.transform, hit.get("anchor_id", -1))
 	else:
 		say("No surface there yet - move the phone over it, or use OPEN PORTAL")
 
 
-func tap_surface(surface: Transform3D) -> void:
+func tap_surface(surface: Transform3D, id := -1) -> void:
+	if not furniture_mode:
+		_portal_on(surface, id)
+		return
+	_release(id)
 	var at := surface.origin
-	var normal := surface.basis.y.normalized()
-	var flat := absf(normal.y) > 0.5
-	if flat:
+	if absf(surface.basis.y.normalized().y) > 0.5:
 		floor_y = minf(floor_y, at.y)
 		world.see_surface(at.y)
-	if furniture_mode:
-		var center := at + Vector3(0, BOX / 2.0, 0)
-		world.add_box(center, Vector3.ONE * BOX)
-		var cube := BoxMesh.new()
-		cube.size = Vector3.ONE * BOX
-		placed.append(_mesh(cube, Color(0.3, 0.7, 1.0, 0.45), center, self))
-		return
+	var center := at + Vector3(0, BOX / 2.0, 0)
+	world.add_box(center, Vector3.ONE * BOX)
+	var cube := BoxMesh.new()
+	cube.size = Vector3.ONE * BOX
+	placed.append(_mesh(cube, Color(0.3, 0.7, 1.0, 0.45), center, self))
+
+
+func _portal_on(surface: Transform3D, id: int) -> void:
+	var at := surface.origin
+	var normal := surface.basis.y.normalized()
 	var toward := camera.global_position - at
-	if flat:
+	if absf(normal.y) > 0.5:
+		floor_y = minf(floor_y, at.y)
+		world.see_surface(at.y)
 		# A portal standing on the floor, facing you.
 		open_portal(at + Vector3(0, 0.9, 0), atan2(toward.x, toward.z))
 	else:
@@ -317,6 +357,8 @@ func tap_surface(surface: Transform3D) -> void:
 		if floor_y < INF:
 			center.y = maxf(center.y, floor_y + RADIUS + 0.05)
 		open_portal(center, atan2(normal.x, normal.z))
+	anchor = id
+	anchor_local = surface.affine_inverse() * portal_node.transform
 
 
 func _mesh(mesh: Mesh, color: Color, at: Vector3, parent: Node) -> MeshInstance3D:
@@ -342,6 +384,8 @@ func cast() -> void:
 
 
 func _clear() -> void:
+	_release(anchor)
+	anchor = -1
 	world.clear()
 	last_hits = 0
 	floor_y = INF
@@ -412,6 +456,8 @@ func _process(delta: float) -> void:
 		if retry > 1.0:
 			retry = 0.0
 			_try_start()
+	if anchor >= 0 and ar_on and ARCoreInterfaceInstance.get_interface().is_anchor_tracking(anchor):
+		follow(ARCoreInterfaceInstance.get_interface().get_anchor_transform(anchor))
 	_move_friend()
 	world.update(delta)
 	_show_bolts(bolts, world.shots(false), self)
@@ -437,5 +483,7 @@ func _show_status() -> void:
 	if note_time > 0.0:
 		text += "\n" + note
 	elif not portal_node.visible:
-		text += "\nAim at a wall and press OPEN PORTAL"
+		text += "\nPut the + where you want it and press OPEN PORTAL"
+	else:
+		text += "\nPortal: " + ("pinned" if anchor >= 0 else "floating")
 	status.text = text

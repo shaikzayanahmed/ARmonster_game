@@ -88,6 +88,16 @@ impl RiftWorld {
         self.arena.clear_shots();
     }
 
+    /// A small correction of where your end is. Shots in flight carry on.
+    #[func]
+    fn move_my_end(&mut self, center: Vector3, yaw: f32, radius: f32) {
+        self.arena.mine = Some(Portal {
+            center: to_core(center),
+            yaw,
+            radius,
+        });
+    }
+
     /// Returns [x, y, z, yaw] of the end inside the scanned room, or nothing without a scan.
     #[func]
     fn open_their_end(&mut self, yaw: f32, height: f32) -> PackedFloat32Array {
