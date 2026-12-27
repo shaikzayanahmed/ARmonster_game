@@ -52,10 +52,15 @@ var floor_y := INF
 var portal_height := 1.3
 # The ARCore anchor that holds the portal to a real surface, or -1 while it floats.
 var anchor := -1
+# Everything drawn in your own room. Hidden while the phone does not know where it is,
+# because it would otherwise stay put on the screen and travel with the phone.
+var virtual := Node3D.new()
+var lost_time := 0.0
 var anchor_local := Transform3D()
 
 
 func _ready() -> void:
+	add_child(virtual)
 	var origin := XROrigin3D.new()
 	add_child(origin)
 	camera = XRCamera3D.new()
@@ -121,7 +126,7 @@ func _build_other_room() -> void:
 	mat.set_shader_parameter("view", other.get_texture())
 	portal_node.material_override = mat
 	portal_node.visible = false
-	add_child(portal_node)
+	virtual.add_child(portal_node)
 
 
 func _build_ui() -> void:
@@ -337,7 +342,7 @@ func tap_surface(surface: Transform3D, id := -1) -> void:
 	world.add_box(center, Vector3.ONE * BOX)
 	var cube := BoxMesh.new()
 	cube.size = Vector3.ONE * BOX
-	placed.append(_mesh(cube, Color(0.3, 0.7, 1.0, 0.45), center, self))
+	placed.append(_mesh(cube, Color(0.3, 0.7, 1.0, 0.45), center, virtual))
 
 
 func _portal_on(surface: Transform3D, id: int) -> void:
@@ -375,6 +380,8 @@ func _mesh(mesh: Mesh, color: Color, at: Vector3, parent: Node) -> MeshInstance3
 
 
 func cast() -> void:
+	if not virtual.visible:
+		return
 	var t := camera.global_transform
 	var forward := -t.basis.z
 	# Start just under the camera and meet the crosshair 4 m out.
@@ -393,6 +400,12 @@ func _clear() -> void:
 	for node in placed:
 		node.queue_free()
 	placed.clear()
+
+
+# A short hiccup is ignored; anything longer hides your side until tracking returns.
+func watch_tracking(delta: float, ok: bool) -> void:
+	lost_time = 0.0 if ok else lost_time + delta
+	virtual.visible = lost_time < 0.25
 
 
 # The friend paces about two steps inside their room.
@@ -457,9 +470,11 @@ func _process(delta: float) -> void:
 			_try_start()
 	if anchor >= 0 and ar_on and ARCoreInterfaceInstance.get_interface().is_anchor_tracking(anchor):
 		follow(ARCoreInterfaceInstance.get_interface().get_anchor_transform(anchor))
+	if ar_on:
+		watch_tracking(delta, ARCoreInterfaceInstance.get_tracking_status() == XRInterface.XR_NORMAL_TRACKING)
 	_move_friend()
 	world.update(delta)
-	_show_bolts(bolts, world.shots(false), self)
+	_show_bolts(bolts, world.shots(false), virtual)
 	_show_bolts(far_bolts, world.shots(true), other)
 	if world.hits() > last_hits:
 		friend_flash = 0.3
@@ -479,7 +494,9 @@ func _show_status() -> void:
 		else:
 			line = "AR starting... " + ARCoreInterfaceInstance.get_last_error()
 	var text := "%s | %s\nHits: %d   Blocked: %d   FPS: %d" % [line, room_name, world.hits(), world.blocks(), Engine.get_frames_per_second()]
-	if note_time > 0.0:
+	if not virtual.visible:
+		text += "\nLost my place: step back and point at something with detail"
+	elif note_time > 0.0:
 		text += "\n" + note
 	elif not portal_node.visible:
 		text += "\nPut the + where you want it and press OPEN PORTAL"
