@@ -66,6 +66,8 @@ func _ready() -> void:
 	camera.current = true
 	_build_other_room()
 	_build_ui()
+	# Read the phone's newest position just before drawing, or the room inside the portal lags behind.
+	RenderingServer.frame_pre_draw.connect(_before_draw)
 	if FileAccess.file_exists(SAVED):
 		load_scan(FileAccess.get_file_as_bytes(SAVED), "your scan", false)
 	if room == null:
@@ -394,6 +396,12 @@ func _match_cameras() -> void:
 		var near := camera.near
 		other_camera.set_frustum(2.0 * near / p.y.y, Vector2(p.z.x * near / p.x.x, p.z.y * near / p.y.y), near, camera.far)
 	other_camera.global_transform = world.view_through(camera.global_transform)
+	other_camera.force_update_transform()
+
+
+func _before_draw() -> void:
+	if portal_node.visible:
+		_match_cameras()
 
 
 func _process(delta: float) -> void:
@@ -414,8 +422,6 @@ func _process(delta: float) -> void:
 	last_hits = world.hits()
 	friend_flash = maxf(0.0, friend_flash - delta)
 	friend.scale = Vector3.ONE * (1.0 + friend_flash * 1.5)
-	if portal_node.visible:
-		_match_cameras()
 	_show_status()
 
 
