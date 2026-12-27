@@ -276,15 +276,14 @@ func _release(id: int) -> void:
 		ARCoreInterfaceInstance.get_interface().remove_anchor(id)
 
 
-# ARCore keeps correcting where real things are; the portal moves with its anchor.
+# ARCore keeps correcting where real things are, so the portal's position follows its
+# anchor. The way it faces is fixed when you place it and never changes.
 func follow(surface: Transform3D) -> void:
-	var t := surface * anchor_local
-	var yaw := atan2(t.basis.z.x, t.basis.z.z)
-	if t.origin.distance_to(portal_node.position) < 0.002 and absf(angle_difference(portal_node.rotation.y, yaw)) < 0.002:
+	var at: Vector3 = (surface * anchor_local).origin
+	if at.distance_to(portal_node.position) < 0.002:
 		return
-	portal_node.position = t.origin
-	portal_node.rotation = Vector3(0, yaw, 0)
-	world.move_my_end(t.origin, yaw, RADIUS)
+	portal_node.position = at
+	world.move_my_end(at, portal_node.rotation.y, RADIUS)
 
 
 # Works without any detected wall: two metres in front of you, facing you.
