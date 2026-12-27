@@ -8,6 +8,7 @@ pub mod math;
 pub mod mesh;
 pub mod net;
 pub mod portal;
+pub mod refine;
 pub mod room;
 pub mod scan;
 pub mod spell;

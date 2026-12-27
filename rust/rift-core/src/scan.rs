@@ -3,6 +3,8 @@
 //! Each reading is blended into a grid of small cubes around the surfaces it saw
 //! (a truncated signed distance field). The surface is then pulled out of that grid.
 use crate::math::{v3, Vec3};
+use crate::mesh::TriMesh;
+use crate::refine::{self, cross, dot, Indexed};
 use std::collections::HashMap;
 
 const NEAR: f32 = 0.25;
@@ -42,19 +44,38 @@ struct Voxel {
 
 type Key = (i32, i32, i32);
 
+/// One photo kept for painting the finished model.
+struct Shot {
+    pose: Pose,
+    lens: Lens,
+    color: Vec<u8>,
+}
+
+/// Photos are tiled into one picture, this many across and down.
+pub const COLUMNS: usize = 6;
+pub const ROWS: usize = 8;
+
+/// The finished room. `uv` points into `atlas`; a corner with a negative `u`
+/// was in no photo and uses its own colour instead.
+pub struct Model {
+    pub corners: Vec<Corner>,
+    pub uvs: Vec<[f32; 2]>,
+    pub atlas: Vec<u8>,
+    pub atlas_width: usize,
+    pub atlas_height: usize,
+}
+
 pub struct Scanner {
     size: f32,
     grid: HashMap<Key, Voxel>,
+    shots: Vec<Shot>,
+    previous: Option<Pose>,
     pub frames: u32,
 }
 
 pub struct Corner {
     pub at: Vec3,
     pub rgb: [f32; 3],
-}
-
-fn dot(a: Vec3, b: Vec3) -> f32 {
-    a.x * b.x + a.y * b.y + a.z * b.z
 }
 
 impl Default for Scanner {
@@ -68,6 +89,8 @@ impl Scanner {
         Scanner {
             size,
             grid: HashMap::new(),
+            shots: Vec::new(),
+            previous: None,
             frames: 0,
         }
     }
@@ -143,7 +166,42 @@ impl Scanner {
                 }
             }
         }
+        self.keep(pose, color, cl);
         self.frames += 1;
+    }
+
+    pub fn photos(&self) -> usize {
+        self.shots.len()
+    }
+
+    /// Keeps a photo when the view is new and the phone was not swinging (which blurs).
+    fn keep(&mut self, pose: &Pose, color: &[u8], lens: &Lens) {
+        let steady = self.previous.is_none_or(|p| dot(p.z, pose.z) > 0.995);
+        self.previous = Some(*pose);
+        let new = self
+            .shots
+            .iter()
+            .all(|s| (s.pose.origin - pose.origin).len() > 0.6 || dot(s.pose.z, pose.z) < 0.9);
+        let same_size = self
+            .shots
+            .first()
+            .is_none_or(|s| s.lens.width == lens.width && s.lens.height == lens.height);
+        if steady && new && same_size && self.shots.len() < COLUMNS * ROWS {
+            self.shots.push(Shot {
+                pose: *pose,
+                lens: *lens,
+                color: color[..lens.width * lens.height * 3].to_vec(),
+            });
+        }
+    }
+
+    /// The cleaned-up surface with the best photo chosen for every triangle.
+    pub fn model(&self) -> Model {
+        let mut mesh = index(self.mesh());
+        refine::drop_specks(&mut mesh, 120);
+        refine::smooth(&mut mesh, 5);
+        refine::flatten(&mut mesh, 0.05, 700);
+        paint(&mesh, &self.shots)
     }
 
     /// The surface as triangles, three corners each (surface nets).
@@ -237,6 +295,112 @@ impl Scanner {
     }
 }
 
+/// Joins corners that are the same point, so neighbours can be found.
+fn index(corners: Vec<Corner>) -> Indexed {
+    let mut mesh = Indexed {
+        points: Vec::new(),
+        colors: Vec::new(),
+        triangles: Vec::new(),
+    };
+    let mut seen: HashMap<[u32; 3], usize> = HashMap::new();
+    for t in corners.chunks_exact(3) {
+        let mut ids = [0; 3];
+        for (id, c) in ids.iter_mut().zip(t) {
+            let key = [c.at.x.to_bits(), c.at.y.to_bits(), c.at.z.to_bits()];
+            *id = *seen.entry(key).or_insert_with(|| {
+                mesh.points.push(c.at);
+                mesh.colors.push(c.rgb);
+                mesh.points.len() - 1
+            });
+        }
+        mesh.triangles.push(ids);
+    }
+    mesh
+}
+
+/// Where a point lands in a photo, in pixels, and how far in front of the camera.
+fn project(p: Vec3, s: &Shot) -> Option<(f32, f32, f32)> {
+    let at = p - s.pose.origin;
+    let z = -dot(at, s.pose.z);
+    if z < NEAR {
+        return None;
+    }
+    let col = s.lens.cx + s.lens.fx * dot(at, s.pose.x) / z;
+    let row = s.lens.cy - s.lens.fy * dot(at, s.pose.y) / z;
+    let inside = |v: f32, size: usize| v >= 3.0 && v <= size as f32 - 3.0;
+    (inside(col, s.lens.width) && inside(row, s.lens.height)).then_some((col, row, z))
+}
+
+fn paint(mesh: &Indexed, shots: &[Shot]) -> Model {
+    let (w, h) = shots
+        .first()
+        .map_or((0, 0), |s| (s.lens.width, s.lens.height));
+    let (width, height) = (w * COLUMNS, h * ROWS);
+    let mut atlas = vec![0u8; width * height * 3];
+    for (n, s) in shots.iter().enumerate() {
+        let (x0, y0) = ((n % COLUMNS) * w, (n / COLUMNS) * h);
+        for row in 0..h {
+            let to = ((y0 + row) * width + x0) * 3;
+            atlas[to..to + w * 3].copy_from_slice(&s.color[row * w * 3..(row + 1) * w * 3]);
+        }
+    }
+    let solid = TriMesh::new(mesh.triangles.iter().map(|t| t.map(|i| mesh.points[i])));
+    let mut corners = Vec::with_capacity(mesh.triangles.len() * 3);
+    let mut uvs = Vec::with_capacity(mesh.triangles.len() * 3);
+    let mut choices: Vec<(f32, usize)> = Vec::new();
+    for t in &mesh.triangles {
+        let p = t.map(|i| mesh.points[i]);
+        let middle = (p[0] + p[1] + p[2]) * (1.0 / 3.0);
+        let normal = cross(p[1] - p[0], p[2] - p[0]);
+        let normal = normal * (1.0 / normal.len().max(1e-12));
+        choices.clear();
+        for (n, s) in shots.iter().enumerate() {
+            if p.iter().any(|&c| project(c, s).is_none()) {
+                continue;
+            }
+            let Some((col, row, _)) = project(middle, s) else {
+                continue;
+            };
+            let toward = s.pose.origin - middle;
+            let far = toward.len();
+            let head_on = (dot(normal, toward) / far).abs();
+            // Prefer photos that are close, face on and have it near the centre.
+            let off = ((col / w as f32 - 0.5).powi(2) + (row / h as f32 - 0.5).powi(2)).sqrt();
+            choices.push((head_on * (1.0 - off * 0.6) / (0.5 + far), n));
+        }
+        choices.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // The first one that nothing stands in front of.
+        let chosen = choices.iter().take(5).map(|c| c.1).find(|&n| {
+            let from = shots[n].pose.origin;
+            let ray = middle - from;
+            let short = ray * ((ray.len() - 0.1).max(0.0) / ray.len().max(1e-6));
+            !solid.blocked(from, from + short)
+        });
+        for (k, &i) in t.iter().enumerate() {
+            corners.push(Corner {
+                at: p[k],
+                rgb: mesh.colors[i],
+            });
+            uvs.push(
+                match chosen.and_then(|n| project(p[k], &shots[n]).map(|q| (n, q))) {
+                    Some((n, (col, row, _))) => [
+                        ((n % COLUMNS) * w) as f32 / width as f32 + col / width as f32,
+                        ((n / COLUMNS) * h) as f32 / height as f32 + row / height as f32,
+                    ],
+                    None => [-1.0, -1.0],
+                },
+            );
+        }
+    }
+    Model {
+        corners,
+        uvs,
+        atlas,
+        atlas_width: width,
+        atlas_height: height,
+    }
+}
+
 /// The colour the camera saw at a point given relative to the camera.
 fn color_at(at: Vec3, pose: &Pose, color: &[u8], l: &Lens) -> Option<[f32; 3]> {
     let (x, y, z) = (dot(at, pose.x), dot(at, pose.y), -dot(at, pose.z));
@@ -310,6 +474,43 @@ mod tests {
         let tallest = m.iter().map(|c| c.at.y).fold(0.0, f32::max);
         assert!(widest > 1.8 && widest < 2.2, "{widest}");
         assert!(tallest > 1.3 && tallest < 1.7, "{tallest}");
+    }
+
+    #[test]
+    fn the_wall_is_painted_with_the_photo() {
+        let depth = vec![2000u16; DEPTH.width * DEPTH.height];
+        // Red on the left half of the picture, green on the right.
+        let picture: Vec<u8> = (0..COLOR.width * COLOR.height)
+            .flat_map(|i| {
+                if i % COLOR.width < COLOR.width / 2 {
+                    [200, 0, 0]
+                } else {
+                    [0, 200, 0]
+                }
+            })
+            .collect();
+        let mut s = Scanner::default();
+        for _ in 0..3 {
+            s.add(&facing(0.0), &depth, &DEPTH, &picture, &COLOR);
+        }
+        assert_eq!(s.photos(), 1);
+        let m = s.model();
+        assert_eq!(m.uvs.len(), m.corners.len());
+        assert_eq!(m.atlas.len(), m.atlas_width * m.atlas_height * 3);
+        let mut painted = 0;
+        for (c, uv) in m.corners.iter().zip(&m.uvs) {
+            assert!((c.at.z + 2.0).abs() < 0.03);
+            if uv[0] < 0.0 || c.at.x.abs() < 0.1 {
+                continue;
+            }
+            let x = (uv[0] * m.atlas_width as f32) as usize;
+            let y = (uv[1] * m.atlas_height as f32) as usize;
+            let i = (y * m.atlas_width + x) * 3;
+            let red = m.atlas[i] > 100;
+            assert_eq!(red, c.at.x < 0.0, "{:?} {uv:?}", c.at);
+            painted += 1;
+        }
+        assert!(painted > m.corners.len() / 2, "{painted}");
     }
 
     #[test]

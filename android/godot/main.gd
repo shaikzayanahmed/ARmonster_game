@@ -6,6 +6,7 @@ const Room := preload("res://room.gd")
 const BOX := 0.4
 const RADIUS := 0.6
 const SAVED := "user://room.glb"
+const SCANNED := "user://scan.bin"
 
 const PORTAL_SHADER := """
 shader_type spatial;
@@ -80,7 +81,11 @@ func _ready() -> void:
 	_build_ui()
 	# Read the phone's newest position just before drawing, or the room inside the portal lags behind.
 	RenderingServer.frame_pre_draw.connect(_before_draw)
-	if FileAccess.file_exists(SAVED):
+	if FileAccess.file_exists(SCANNED):
+		var mine: Node3D = Room.load_saved(SCANNED)
+		if mine:
+			use_room(mine, "your scan")
+	if room == null and FileAccess.file_exists(SAVED):
 		load_scan(FileAccess.get_file_as_bytes(SAVED), "your scan", false)
 	if room == null:
 		use_room(Room.sample(), "sample room")
@@ -222,6 +227,7 @@ func load_scan(bytes: PackedByteArray, title: String, keep: bool) -> void:
 		var f := FileAccess.open(SAVED, FileAccess.WRITE)
 		if f:
 			f.store_buffer(bytes)
+			DirAccess.remove_absolute(SCANNED)
 
 
 func _pick_scan() -> void:
@@ -269,14 +275,31 @@ func toggle_scan() -> void:
 func finish_scan() -> void:
 	scanning = false
 	scan_button.text = "SCAN MY ROOM"
+	scan_button.disabled = true
+	say("Building your room, hold on...")
+	# Let the message appear before the heavy work starts.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_build_scan()
+	scan_button.disabled = false
+
+
+func _build_scan() -> void:
 	var points: PackedVector3Array = world.scan_finish()
 	if points.size() < 900:
 		say("Too little was seen. Scan again, moving slowly for longer")
 		return
-	var node := Room.from_scan(points, world.scan_colors())
-	Room.save_glb(node, SAVED)
-	if use_room(node, "your scan"):
-		say("Scan ready: %d triangles. Open the portal to look" % (points.size() / 3))
+	var colors: PackedColorArray = world.scan_colors()
+	var uvs: PackedVector2Array = world.scan_uvs()
+	var size: Vector2i = world.scan_atlas_size()
+	var photos: Image = null
+	if size.x > 0 and size.y > 0:
+		photos = Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGB8, world.scan_atlas())
+	Room.save_scan(SCANNED, points, colors, uvs, photos)
+	if photos != null:
+		photos.generate_mipmaps()
+	if use_room(Room.from_scan(points, colors, uvs, photos), "your scan"):
+		say("Room ready. Open the portal to look")
 
 
 func turn_their_room() -> void:

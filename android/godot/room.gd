@@ -36,19 +36,37 @@ static func load_glb(bytes: PackedByteArray) -> Node3D:
 	return doc.generate_scene(state) as Node3D
 
 
-# The model built by our own scanner: triangles with a colour at every corner.
-static func from_scan(points: PackedVector3Array, colors: PackedColorArray) -> Node3D:
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_COLOR] = colors
+# The model built by our own scanner. Triangles that appear in a photo are painted
+# with it; the rest keep a plain colour at each corner.
+static func from_scan(points: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, photos: Image) -> Node3D:
+	var painted := [PackedVector3Array(), PackedVector2Array()]
+	var plain := [PackedVector3Array(), PackedColorArray()]
+	for i in range(0, points.size(), 3):
+		for k in range(i, i + 3):
+			if photos != null and uvs[i].x >= 0.0:
+				painted[0].append(points[k])
+				painted[1].append(uvs[k])
+			else:
+				plain[0].append(points[k])
+				plain[1].append(colors[k])
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+	for surface in [[painted, Mesh.ARRAY_TEX_UV], [plain, Mesh.ARRAY_COLOR]]:
+		var data: Array = surface[0]
+		if data[0].is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = data[0]
+		arrays[surface[1]] = data[1]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if surface[1] == Mesh.ARRAY_TEX_UV:
+			mat.albedo_texture = ImageTexture.create_from_image(photos)
+		else:
+			mat.vertex_color_use_as_albedo = true
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	var root := Node3D.new()
@@ -56,11 +74,28 @@ static func from_scan(points: PackedVector3Array, colors: PackedColorArray) -> N
 	return root
 
 
-static func save_glb(room: Node3D, path: String) -> void:
-	var doc := GLTFDocument.new()
-	var state := GLTFState.new()
-	if doc.append_from_scene(room, state) == OK:
-		doc.write_to_filesystem(state, path)
+# Our scans are kept as numbers plus a JPEG, which is much quicker than .glb.
+static func save_scan(path: String, points: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, photos: Image) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		var jpg := photos.save_jpg_to_buffer(0.9) if photos != null else PackedByteArray()
+		f.store_var([points, colors, uvs, jpg])
+
+
+static func load_saved(path: String) -> Node3D:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	var data = f.get_var()
+	if not (data is Array and data.size() == 4):
+		return null
+	var photos: Image = null
+	if not data[3].is_empty():
+		photos = Image.new()
+		if photos.load_jpg_from_buffer(data[3]) != OK:
+			return null
+		photos.generate_mipmaps()
+	return from_scan(data[0], data[1], data[2], photos)
 
 
 static func _meshes(node: Node, at: Transform3D, out: Array) -> void:

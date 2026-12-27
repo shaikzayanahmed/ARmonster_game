@@ -29,6 +29,9 @@ struct RiftWorld {
     floor: f32,
     scanner: Scanner,
     scan_colors: PackedColorArray,
+    scan_uvs: PackedVector2Array,
+    atlas: PackedByteArray,
+    atlas_size: Vector2i,
 }
 
 #[godot_api]
@@ -194,13 +197,33 @@ impl RiftWorld {
     /// Three corners per triangle. Their colours follow from `scan_colors`.
     #[func]
     fn scan_finish(&mut self) -> PackedVector3Array {
-        let mesh = self.scanner.mesh();
+        let model = self.scanner.model();
+        self.scan_uvs = model.uvs.iter().map(|u| Vector2::new(u[0], u[1])).collect();
+        self.atlas = PackedByteArray::from(model.atlas.as_slice());
+        self.atlas_size = Vector2i::new(model.atlas_width as i32, model.atlas_height as i32);
+        let mesh = model.corners;
         self.scan_colors = mesh
             .iter()
             .map(|c| Color::from_rgb(c.rgb[0], c.rgb[1], c.rgb[2]))
             .collect();
         self.scanner = Scanner::default();
         mesh.iter().map(|c| to_godot(c.at)).collect()
+    }
+
+    #[func]
+    fn scan_uvs(&self) -> PackedVector2Array {
+        self.scan_uvs.clone()
+    }
+
+    /// The photos tiled into one RGB picture of `scan_atlas_size`.
+    #[func]
+    fn scan_atlas(&self) -> PackedByteArray {
+        self.atlas.clone()
+    }
+
+    #[func]
+    fn scan_atlas_size(&self) -> Vector2i {
+        self.atlas_size
     }
 
     #[func]

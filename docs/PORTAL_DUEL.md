@@ -51,8 +51,9 @@ The app scans the room itself; the owner does not want a separate scanning app.
    to the AR plugin.
 3. Fusion: `rust/rift-core/src/scan.rs` blends readings into 4 cm cubes and builds a coloured mesh.
 
-First version is soft and lumpy (no depth sensor assumed, one colour per 4 cm). Planned next:
-flat walls and sharp photo textures. **Load room scan** (GLB) stays as a fallback.
+The first phone test looked messy. Since 28 Dec 2026 the model is cleaned (specks removed,
+smoothed, large areas flattened; `refine.rs`) and painted with up to 48 full photos instead of
+one colour per cube. **Load room scan** (GLB) stays as a fallback.
 
 Go / no-go test (owner): if his own room does not look like his room through the portal, the
 idea is dropped or rethought. The scan is a snapshot; moved furniture stays where it was.

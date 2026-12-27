@@ -24,7 +24,7 @@ Dictionary ARCoreInterface::get_scan_frame() {
 		ArImage_getPlaneRowStride(m_ar_session, depth, 0, &stride);
 		ArImage_getPlaneData(m_ar_session, depth, 0, &data, &length);
 
-		// Picture: YUV to RGB at half size.
+		// Picture: YUV to RGB.
 		int32_t pw = 0, ph = 0;
 		const uint8_t *plane[3] = { nullptr, nullptr, nullptr };
 		int32_t row[3] = { 0, 0, 0 };
@@ -46,16 +46,18 @@ Dictionary ARCoreInterface::get_scan_frame() {
 				memcpy(out + y * dw * 2, data + y * stride, dw * 2);
 			}
 
-			const int cw = pw / 2, ch = ph / 2;
+			// Keep pictures near 640 wide, so that 48 of them fit in one texture.
+			const int skip = pw > 700 ? 2 : 1;
+			const int cw = pw / skip, ch = ph / skip;
 			PackedByteArray color;
 			color.resize(cw * ch * 3);
 			uint8_t *rgb = color.ptrw();
 			auto clamp = [](int v) { return static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v)); };
 			for (int y = 0; y < ch; ++y) {
 				for (int x = 0; x < cw; ++x) {
-					const int luma = plane[0][y * 2 * row[0] + x * 2 * step[0]];
-					const int u = plane[1][y * row[1] + x * step[1]] - 128;
-					const int v = plane[2][y * row[2] + x * step[2]] - 128;
+					const int luma = plane[0][y * skip * row[0] + x * skip * step[0]];
+					const int u = plane[1][(y * skip / 2) * row[1] + (x * skip / 2) * step[1]] - 128;
+					const int v = plane[2][(y * skip / 2) * row[2] + (x * skip / 2) * step[2]] - 128;
 					*rgb++ = clamp(luma + ((359 * v) >> 8));
 					*rgb++ = clamp(luma - ((88 * u + 183 * v) >> 8));
 					*rgb++ = clamp(luma + ((454 * u) >> 8));
@@ -78,8 +80,8 @@ Dictionary ARCoreInterface::get_scan_frame() {
 			ArCamera_getImageIntrinsics(m_ar_session, camera, lens);
 			ArCameraIntrinsics_getFocalLength(m_ar_session, lens, &fx, &fy);
 			ArCameraIntrinsics_getPrincipalPoint(m_ar_session, lens, &cx, &cy);
-			result["color_focal"] = Vector2(fx / 2, fy / 2);
-			result["color_center"] = Vector2(cx / 2, cy / 2);
+			result["color_focal"] = Vector2(fx / skip, fy / skip);
+			result["color_center"] = Vector2(cx / skip, cy / skip);
 			ArCameraIntrinsics_destroy(lens);
 
 			// Where the sensor is (not rotated for the screen, to match the images).

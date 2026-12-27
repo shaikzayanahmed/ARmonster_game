@@ -63,15 +63,21 @@ func _init() -> void:
 	check("our scanner builds a surface", scanned.size() > 1000 and shades.size() == scanned.size())
 	if scanned.size() > 0:
 		check("in the camera's colour", absf(shades[0].r - 220 / 255.0) < 0.05 and absf(shades[0].b - 30 / 255.0) < 0.05)
-		var node := Room.from_scan(scanned, shades)
-		Room.save_glb(node, "user://test_scan.glb")
-		var back: Node3D = Room.load_glb(FileAccess.get_file_as_bytes("user://test_scan.glb"))
+		var uvs: PackedVector2Array = w.scan_uvs()
+		var tiles: Vector2i = w.scan_atlas_size()
+		var photos := Image.create_from_data(tiles.x, tiles.y, false, Image.FORMAT_RGB8, w.scan_atlas())
+		Room.save_scan("user://test_scan.bin", scanned, shades, uvs, photos)
+		var node := Room.from_scan(scanned, shades, uvs, photos)
+		var back: Node3D = Room.load_saved("user://test_scan.bin")
 		check("the scan is saved and loads again", back != null and Room.prepare(back, materials).size() == scanned.size())
-		check("with its colours", materials.back().get_shader_parameter("vertex_colors") == 1.0)
+		var photographed := false
+		for mat in materials.slice(-2):
+			photographed = photographed or mat.get_shader_parameter("tex") != null
+		check("painted with the photos", photographed and tiles == Vector2i(960, 960))
 		node.free()
 		if back:
 			back.free()
-		DirAccess.remove_absolute("user://test_scan.glb")
+		DirAccess.remove_absolute("user://test_scan.bin")
 
 	var end: PackedFloat32Array = w.open_their_end(0.0, 1.3)
 	check("their end opens", end.size() == 4)
