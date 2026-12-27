@@ -36,6 +36,33 @@ static func load_glb(bytes: PackedByteArray) -> Node3D:
 	return doc.generate_scene(state) as Node3D
 
 
+# The model built by our own scanner: triangles with a colour at every corner.
+static func from_scan(points: PackedVector3Array, colors: PackedColorArray) -> Node3D:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, mat)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	var root := Node3D.new()
+	root.add_child(node)
+	return root
+
+
+static func save_glb(room: Node3D, path: String) -> void:
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_scene(room, state) == OK:
+		doc.write_to_filesystem(state, path)
+
+
 static func _meshes(node: Node, at: Transform3D, out: Array) -> void:
 	if node is Node3D:
 		at = at * node.transform

@@ -44,19 +44,18 @@ An iPhone could later join with a gyro-only view and a hand-drawn room, without 
 
 ## Real rooms through the portal (27 Dec 2026)
 
-The friend's room is shown from a **textured mesh scan** of that room, not drawn boxes.
+The app scans the room itself; the owner does not want a separate scanning app.
 
-1. Scan the room with a scanning app (Scaniverse, KIRI Engine or Polycam).
-2. Export it as a **mesh in GLB format** (not a Gaussian splat, no Draco compression).
-3. In the test app press **Load room scan** and choose the file. It is remembered.
+1. **SCAN MY ROOM**, walk around, **FINISH SCAN**. The model is saved and shown behind the portal.
+2. Capture: `android/plugin-patch/` adds `get_scan_frame()` (ARCore depth, camera picture, pose)
+   to the AR plugin.
+3. Fusion: `rust/rift-core/src/scan.rs` blends readings into 4 cm cubes and builds a coloured mesh.
 
-The app draws the scan behind the portal with its own textures, and the Rust core uses the
-same triangles for cover. Until a scan is loaded a made-up sample room is shown.
+First version is soft and lumpy (no depth sensor assumed, one colour per 4 cm). Planned next:
+flat walls and sharp photo textures. **Load room scan** (GLB) stays as a fallback.
 
-Go / no-go test (owner): if a real scan of his room does not look like his room through the
-portal, the idea is dropped or rethought.
-
-The scan is a snapshot: a chair moved after scanning stays where it was.
+Go / no-go test (owner): if his own room does not look like his room through the portal, the
+idea is dropped or rethought. The scan is a snapshot; moved furniture stays where it was.
 
 ## Build order (each phase must work on two real phones before the next)
 1. **Prove it:** two phones connect and each sees the other's position in a plain test box.

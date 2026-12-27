@@ -56,6 +56,10 @@ var anchor := -1
 # because it would otherwise stay put on the screen and travel with the phone.
 var virtual := Node3D.new()
 var lost_time := 0.0
+var scanning := false
+var scan_button: Button
+var scan_wait := 0.0
+var readings := 0
 var anchor_local := Transform3D()
 
 
@@ -157,6 +161,7 @@ func _build_ui() -> void:
 	status.offset_top = 30
 	_button("OPEN PORTAL", open_here)
 	mode_button = _button("Tap places: PORTAL", _toggle_mode)
+	scan_button = _button("SCAN MY ROOM", toggle_scan)
 	_button("Load room scan", _pick_scan)
 	_button("Turn their room", turn_their_room)
 	_button("Clear", _clear)
@@ -244,6 +249,36 @@ func _update_their_end() -> void:
 		mat.set_shader_parameter("plane_normal", normal)
 
 
+func toggle_scan() -> void:
+	if scanning:
+		finish_scan()
+		return
+	if not ar_on or not ARCoreInterfaceInstance.get_interface().has_method("get_scan_frame"):
+		say("Scanning needs the camera and AR")
+		return
+	if not ARCoreInterfaceInstance.get_interface().is_depth_supported():
+		say("This phone does not report depth, so it cannot scan")
+		return
+	_clear()
+	world.scan_start()
+	readings = 0
+	scanning = true
+	scan_button.text = "FINISH SCAN"
+
+
+func finish_scan() -> void:
+	scanning = false
+	scan_button.text = "SCAN MY ROOM"
+	var points: PackedVector3Array = world.scan_finish()
+	if points.size() < 900:
+		say("Too little was seen. Scan again, moving slowly for longer")
+		return
+	var node := Room.from_scan(points, world.scan_colors())
+	Room.save_glb(node, SAVED)
+	if use_room(node, "your scan"):
+		say("Scan ready: %d triangles. Open the portal to look" % (points.size() / 3))
+
+
 func turn_their_room() -> void:
 	their_yaw += PI / 2.0
 	_update_their_end()
@@ -308,6 +343,8 @@ func _try_start() -> void:
 	camera.environment.background_camera_feed_id = ar.get_camera_feed_id()
 	ARCoreInterfaceInstance.enable_horizontal_plane_detection(true)
 	ARCoreInterfaceInstance.enable_vertical_plane_detection(true)
+	if ar.is_depth_supported():
+		ARCoreInterfaceInstance.enable_depth_estimation(true)
 	# The plugin draws detected surfaces as solid shapes for debugging; hide them.
 	ar.set_planes_visible(false)
 
@@ -472,6 +509,11 @@ func _process(delta: float) -> void:
 		follow(ARCoreInterfaceInstance.get_interface().get_anchor_transform(anchor))
 	if ar_on:
 		watch_tracking(delta, ARCoreInterfaceInstance.get_tracking_status() == XRInterface.XR_NORMAL_TRACKING)
+	if scanning and ar_on:
+		scan_wait += delta
+		if scan_wait >= 0.2:
+			scan_wait = 0.0
+			readings = world.scan_add(ARCoreInterfaceInstance.get_interface().get_scan_frame())
 	_move_friend()
 	world.update(delta)
 	_show_bolts(bolts, world.shots(false), virtual)
@@ -494,7 +536,9 @@ func _show_status() -> void:
 		else:
 			line = "AR starting... " + ARCoreInterfaceInstance.get_last_error()
 	var text := "%s | %s\nHits: %d   Blocked: %d   FPS: %d" % [line, room_name, world.hits(), world.blocks(), Engine.get_frames_per_second()]
-	if not virtual.visible:
+	if scanning:
+		text += "\nScanning: %d readings. Walk slowly and point at walls, floor and furniture" % readings
+	elif not virtual.visible:
 		text += "\nLost my place: step back and point at something with detail"
 	elif note_time > 0.0:
 		text += "\n" + note

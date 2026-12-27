@@ -38,6 +38,41 @@ func _init() -> void:
 		loaded.free()
 	check("a junk file is refused", Room.load_glb("hello, this is not a scan".to_utf8_buffer()) == null)
 
+	# Our own scanner: readings of a flat orange wall two metres ahead.
+	var depth := PackedByteArray()
+	depth.resize(80 * 60 * 2)
+	for i in 80 * 60:
+		depth.encode_u16(i * 2, 2000)
+	var color := PackedByteArray()
+	color.resize(160 * 120 * 3)
+	for i in 160 * 120:
+		color[i * 3] = 220
+		color[i * 3 + 1] = 120
+		color[i * 3 + 2] = 30
+	var frame := {
+		"depth": depth, "depth_size": Vector2i(80, 60), "depth_focal": Vector2(40, 40), "depth_center": Vector2(40, 30),
+		"color": color, "color_size": Vector2i(160, 120), "color_focal": Vector2(80, 80), "color_center": Vector2(80, 60),
+		"pose": Transform3D(),
+	}
+	w.scan_start()
+	w.scan_add({})
+	for i in 3:
+		w.scan_add(frame)
+	var scanned: PackedVector3Array = w.scan_finish()
+	var shades: PackedColorArray = w.scan_colors()
+	check("our scanner builds a surface", scanned.size() > 1000 and shades.size() == scanned.size())
+	if scanned.size() > 0:
+		check("in the camera's colour", absf(shades[0].r - 220 / 255.0) < 0.05 and absf(shades[0].b - 30 / 255.0) < 0.05)
+		var node := Room.from_scan(scanned, shades)
+		Room.save_glb(node, "user://test_scan.glb")
+		var back: Node3D = Room.load_glb(FileAccess.get_file_as_bytes("user://test_scan.glb"))
+		check("the scan is saved and loads again", back != null and Room.prepare(back, materials).size() == scanned.size())
+		check("with its colours", materials.back().get_shader_parameter("vertex_colors") == 1.0)
+		node.free()
+		if back:
+			back.free()
+		DirAccess.remove_absolute("user://test_scan.glb")
+
 	var end: PackedFloat32Array = w.open_their_end(0.0, 1.3)
 	check("their end opens", end.size() == 4)
 	w.open_my_end(Vector3(0, 1.3, -2), 0.0, 0.6)

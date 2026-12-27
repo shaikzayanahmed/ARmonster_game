@@ -36,7 +36,7 @@ jobs:
         id: plugin
         with:
           path: addon
-          key: arcore-${{ env.PLUGIN_SHA }}-${{ env.NDK }}
+          key: arcore-${{ env.PLUGIN_SHA }}-${{ env.NDK }}-${{ hashFiles('android/plugin-patch/**') }}
       - name: Build the ARCore plugin
         if: steps.plugin.outputs.cache-hit != 'true'
         run: |
@@ -44,6 +44,7 @@ jobs:
           git fetch -q --depth 1 https://github.com/Hankium/godot_arcore.git $PLUGIN_SHA
           git checkout -q FETCH_HEAD
           git submodule update --init --recursive --depth 1
+          python3 "$GITHUB_WORKSPACE/android/plugin-patch/apply.py"
           NDK_ROOT=$ANDROID_HOME/ndk/$NDK
           cd godot-cpp
           for t in template_debug template_release; do

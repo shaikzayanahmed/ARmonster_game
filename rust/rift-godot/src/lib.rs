@@ -6,6 +6,7 @@ use rift_core::math::{v3, Vec3};
 use rift_core::mesh::TriMesh;
 use rift_core::portal::Portal;
 use rift_core::room::Aabb;
+use rift_core::scan::{Lens, Pose, Scanner};
 use rift_core::spell::Spell;
 
 struct RiftExtension;
@@ -26,6 +27,8 @@ struct RiftWorld {
     arena: Arena,
     #[init(val = -100.0)]
     floor: f32,
+    scanner: Scanner,
+    scan_colors: PackedColorArray,
 }
 
 #[godot_api]
@@ -140,6 +143,69 @@ impl RiftWorld {
     #[func]
     fn shots(&self, through: bool) -> PackedVector3Array {
         self.arena.shots(through).map(to_godot).collect()
+    }
+
+    #[func]
+    fn scan_start(&mut self) {
+        self.scanner = Scanner::default();
+    }
+
+    /// Takes one reading as handed over by the AR plugin. Returns readings used so far.
+    #[func]
+    fn scan_add(&mut self, frame: VarDictionary) -> i64 {
+        let get = |key: &str| frame.get(key);
+        let read = || {
+            let depth: PackedByteArray = get("depth")?.try_to().ok()?;
+            let color: PackedByteArray = get("color")?.try_to().ok()?;
+            let at: Transform3D = get("pose")?.try_to().ok()?;
+            let lens = |prefix: &str| -> Option<Lens> {
+                let size: Vector2i = get(&format!("{prefix}_size"))?.try_to().ok()?;
+                let focal: Vector2 = get(&format!("{prefix}_focal"))?.try_to().ok()?;
+                let center: Vector2 = get(&format!("{prefix}_center"))?.try_to().ok()?;
+                Some(Lens {
+                    width: usize::try_from(size.x).ok()?,
+                    height: usize::try_from(size.y).ok()?,
+                    fx: focal.x,
+                    fy: focal.y,
+                    cx: center.x,
+                    cy: center.y,
+                })
+            };
+            let pose = Pose {
+                x: to_core(at.basis.col_a()),
+                y: to_core(at.basis.col_b()),
+                z: to_core(at.basis.col_c()),
+                origin: to_core(at.origin),
+            };
+            Some((depth, color, pose, lens("depth")?, lens("color")?))
+        };
+        if let Some((depth, color, pose, dl, cl)) = read() {
+            let millimetres: Vec<u16> = depth
+                .as_slice()
+                .chunks_exact(2)
+                .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                .collect();
+            self.scanner
+                .add(&pose, &millimetres, &dl, color.as_slice(), &cl);
+        }
+        i64::from(self.scanner.frames)
+    }
+
+    /// Three corners per triangle. Their colours follow from `scan_colors`.
+    #[func]
+    fn scan_finish(&mut self) -> PackedVector3Array {
+        let mesh = self.scanner.mesh();
+        self.scan_colors = mesh
+            .iter()
+            .map(|c| Color::from_rgb(c.rgb[0], c.rgb[1], c.rgb[2]))
+            .collect();
+        self.scanner = Scanner::default();
+        mesh.iter().map(|c| to_godot(c.at)).collect()
+    }
+
+    #[func]
+    fn scan_colors(&self) -> PackedColorArray {
+        self.scan_colors.clone()
     }
 
     #[func]
