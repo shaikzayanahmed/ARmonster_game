@@ -60,7 +60,9 @@ impl Reader<'_> {
         self.take::<1>().map(|b| b[0])
     }
     fn f32(&mut self) -> Option<f32> {
-        self.take().map(f32::from_le_bytes).filter(|f| f.is_finite())
+        self.take()
+            .map(f32::from_le_bytes)
+            .filter(|f| f.is_finite())
     }
     fn vec(&mut self) -> Option<Vec3> {
         Some(v3(self.f32()?, self.f32()?, self.f32()?))
@@ -81,11 +83,17 @@ pub fn decode(data: &[u8]) -> Option<Msg> {
             }
             let mut boxes = Vec::with_capacity(n);
             for _ in 0..n {
-                boxes.push(Aabb { min: r.vec()?, max: r.vec()? });
+                boxes.push(Aabb {
+                    min: r.vec()?,
+                    max: r.vec()?,
+                });
             }
             Msg::Room(boxes)
         }
-        1 => Msg::Pose { pos: r.vec()?, yaw: r.f32()? },
+        1 => Msg::Pose {
+            pos: r.vec()?,
+            yaw: r.f32()?,
+        },
         2 => {
             let spell = match r.byte()? {
                 0 => Spell::Bolt,
@@ -94,7 +102,11 @@ pub fn decode(data: &[u8]) -> Option<Msg> {
                 3 => Spell::Frost,
                 _ => return None,
             };
-            Msg::Cast { spell, pos: r.vec()?, dir: r.vec()? }
+            Msg::Cast {
+                spell,
+                pos: r.vec()?,
+                dir: r.vec()?,
+            }
         }
         3 => Msg::Lives(r.byte()?),
         _ => return None,
@@ -109,9 +121,19 @@ mod tests {
     #[test]
     fn messages_survive_the_trip_and_junk_is_rejected() {
         let all = [
-            Msg::Room(vec![Aabb { min: v3(0.0, 0.0, 0.0), max: v3(1.0, 1.0, 1.0) }]),
-            Msg::Pose { pos: v3(1.0, 2.0, 3.0), yaw: 0.5 },
-            Msg::Cast { spell: Spell::Frost, pos: v3(1.0, 1.0, 1.0), dir: v3(0.0, 0.0, 1.0) },
+            Msg::Room(vec![Aabb {
+                min: v3(0.0, 0.0, 0.0),
+                max: v3(1.0, 1.0, 1.0),
+            }]),
+            Msg::Pose {
+                pos: v3(1.0, 2.0, 3.0),
+                yaw: 0.5,
+            },
+            Msg::Cast {
+                spell: Spell::Frost,
+                pos: v3(1.0, 1.0, 1.0),
+                dir: v3(0.0, 0.0, 1.0),
+            },
             Msg::Lives(2),
         ];
         for m in all {

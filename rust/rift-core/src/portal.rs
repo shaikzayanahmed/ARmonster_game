@@ -41,8 +41,16 @@ impl Portal {
 mod tests {
     use super::*;
 
-    const MINE: Portal = Portal { center: v3(0.0, 1.5, 3.0), yaw: PI, radius: 0.6 };
-    const THEIRS: Portal = Portal { center: v3(2.0, 1.2, 0.0), yaw: PI / 2.0, radius: 0.6 };
+    const MINE: Portal = Portal {
+        center: v3(0.0, 1.5, 3.0),
+        yaw: PI,
+        radius: 0.6,
+    };
+    const THEIRS: Portal = Portal {
+        center: v3(2.0, 1.2, 0.0),
+        yaw: PI / 2.0,
+        radius: 0.6,
+    };
 
     #[test]
     fn behind_my_wall_is_inside_their_room() {
@@ -61,8 +69,14 @@ mod tests {
 
     #[test]
     fn only_shots_through_the_hole_cross() {
-        assert!(MINE.crossing(v3(0.0, 1.5, 0.0), v3(0.0, 1.5, 4.0)).is_some());
-        assert!(MINE.crossing(v3(2.0, 1.5, 0.0), v3(2.0, 1.5, 4.0)).is_none());
-        assert!(MINE.crossing(v3(0.0, 1.5, 4.0), v3(0.0, 1.5, 0.0)).is_none());
+        assert!(MINE
+            .crossing(v3(0.0, 1.5, 0.0), v3(0.0, 1.5, 4.0))
+            .is_some());
+        assert!(MINE
+            .crossing(v3(2.0, 1.5, 0.0), v3(2.0, 1.5, 4.0))
+            .is_none());
+        assert!(MINE
+            .crossing(v3(0.0, 1.5, 4.0), v3(0.0, 1.5, 0.0))
+            .is_none());
     }
 }

@@ -42,6 +42,22 @@ An iPhone could later join with a gyro-only view and a hand-drawn room, without 
 ## Round
 3 lives each, first to win two rounds. Under 3 minutes. Solo practice against a bot in a saved room.
 
+## Real rooms through the portal (27 Dec 2026)
+
+The friend's room is shown from a **textured mesh scan** of that room, not drawn boxes.
+
+1. Scan the room with a scanning app (Scaniverse, KIRI Engine or Polycam).
+2. Export it as a **mesh in GLB format** (not a Gaussian splat, no Draco compression).
+3. In the test app press **Load room scan** and choose the file. It is remembered.
+
+The app draws the scan behind the portal with its own textures, and the Rust core uses the
+same triangles for cover. Until a scan is loaded a made-up sample room is shown.
+
+Go / no-go test (owner): if a real scan of his room does not look like his room through the
+portal, the idea is dropped or rethought.
+
+The scan is a snapshot: a chair moved after scanning stays where it was.
+
 ## Build order (each phase must work on two real phones before the next)
 1. **Prove it:** two phones connect and each sees the other's position in a plain test box.
 2. **Room copy:** scan, adjust by tapping, save, send.

@@ -24,7 +24,12 @@ pub struct Player {
 
 impl Default for Player {
     fn default() -> Self {
-        Player { lives: LIVES, shield_until: 0, shield_ready: 0, frozen_until: 0 }
+        Player {
+            lives: LIVES,
+            shield_until: 0,
+            shield_ready: 0,
+            frozen_until: 0,
+        }
     }
 }
 

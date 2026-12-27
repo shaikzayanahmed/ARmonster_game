@@ -58,7 +58,11 @@ impl Scan {
     /// Add one depth point. `floor` is the floor height in the same coordinates.
     pub fn add(&mut self, p: Vec3, floor: f32) {
         let h = p.y - floor;
-        if !p.is_finite() || !(FLOOR_SKIN..=3.0).contains(&h) || p.x.abs() > 20.0 || p.z.abs() > 20.0 {
+        if !p.is_finite()
+            || !(FLOOR_SKIN..=3.0).contains(&h)
+            || p.x.abs() > 20.0
+            || p.z.abs() > 20.0
+        {
             return;
         }
         let k = |v: f32| (v / CELL).floor() as i32;
@@ -68,8 +72,12 @@ impl Scan {
 
     /// Greedily merge solid cells into boxes (grow along x, then z, then y).
     pub fn boxes(&self, floor: f32) -> Vec<Aabb> {
-        let mut left: BTreeSet<(i32, i32, i32)> =
-            self.cells.iter().filter(|(_, n)| **n >= MIN_HITS).map(|(k, _)| *k).collect();
+        let mut left: BTreeSet<(i32, i32, i32)> = self
+            .cells
+            .iter()
+            .filter(|(_, n)| **n >= MIN_HITS)
+            .map(|(k, _)| *k)
+            .collect();
         let mut out = Vec::new();
         while let Some(&(x, y, z)) = left.iter().next() {
             let (mut x1, mut y1, mut z1) = (x, y, z);
