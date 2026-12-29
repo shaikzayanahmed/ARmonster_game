@@ -67,6 +67,20 @@ with sync_playwright() as pw:
       for(let i=0;i<200;i++)__powers._pace(45);const slow=__powers.interval();for(let i=0;i<600;i++)__powers._pace(16);
       return slow===130&&__powers.interval()===45;""")
 
+    check('rock sign steps through the great powers once per sign', """
+      fresh();const rock={ext:[1,0,0,1]},rest={ext:[1,0,0,0]};run(1500,rock);if(__powers.selected()!==5)return false;
+      run(600,rest);run(900,rock);return __powers.selected()===6;""")
+    check('shield blocks in front only and drains', """
+      fresh();run(600,{ext:[1,1,1,1],thumb:true});const C=__core,P=__powers,e=C.eye,f=C.fwd(),at=k=>[e[0]+f[0]*k,e[1],e[2]+f[2]*k];
+      C.S().hp=100;const en=P.energy();C.hurt(10,at(2));const a=C.S().hp===100&&P.energy()<en;C.hurt(10,at(-2));return a&&C.S().hp===90;""")
+    check('a hard enough hit breaks the shield', """
+      fresh();run(600,{ext:[1,1,1,1],thumb:true});const C=__core,e=C.eye,f=C.fwd();C.S().hp=100;C.hurt(100,[e[0]+f[0]*2,e[1],e[2]+f[2]*2]);
+      return !__powers.shielded()&&__powers.energy()===0;""")
+    for i, name in [(5, 'lance'), (6, 'gravity well')]:
+        check(name + ' damages an enemy ahead', f"""
+          fresh();const C=__core,e=C.eye;C.foes=[];const f=C.spawn('ancient_golem',[e[0],0,e[2]-3],true);f.p=[e[0],0,e[2]-3];f.born=2;__rift.look(0);
+          __powers.select({i});__powers.cast(0,R.V.norm(R.V.sub(C.corePos(f),e)));for(let n=0;n<120;n++)__powers.update(1/30);__powers.select(1);return f.hp<f.max;""")
+    check('sanctuary heals', "fresh();__core.S().hp=40;__powers.select(7);__powers.cast(0);__powers.select(1);return __core.S().hp===80;")
     br.close()
 
 if errors:

@@ -45,6 +45,10 @@ details b{color:var(--fg)}
 #actions{position:absolute;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
 #actions button{border-radius:50%;font:800 13px Inter,system-ui;letter-spacing:.06em;text-shadow:0 1px 4px #000;touch-action:none;padding:0}
 #blast{width:96px;height:96px;border:2px solid var(--arc);background:radial-gradient(circle,#dff6ff 0,#4ab8ff 30%,#2a2a8a 72%);box-shadow:0 0 26px rgba(90,180,255,.7)}
+#shield{width:84px;height:84px;border:2px solid var(--shield);background:radial-gradient(circle,rgba(125,255,208,.55),rgba(10,70,70,.85) 70%);box-shadow:0 0 calc(var(--e,1)*24px) var(--shield)}
+#shield::before{content:"";position:absolute;inset:-7px;border-radius:50%;background:conic-gradient(var(--shield) calc(var(--e,1)*360deg),rgba(255,255,255,.12) 0);-webkit-mask:radial-gradient(closest-side,transparent 88%,#000 89%);mask:radial-gradient(closest-side,transparent 88%,#000 89%)}
+#shield{position:relative}
+#shield[aria-pressed=true]{background:radial-gradient(circle,#eafff7,#2fd6a8 45%,#0d5a55 75%)}
 #scan{position:absolute;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;pointer-events:none;text-shadow:0 1px 4px #000}
 #scan p{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px}
 #scan button{pointer-events:auto}
@@ -55,8 +59,8 @@ details b{color:var(--fg)}
 #info .main{width:auto;min-height:46px;font-size:15px;padding:8px 18px}
 #powers{position:absolute;left:0;right:0;bottom:calc(128px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px}
 #handState{text-align:center;font-size:12px;text-shadow:0 1px 3px #000;min-height:1.4em;padding:0 12px}
-#tray{display:flex;gap:6px;overflow-x:auto;padding:2px 12px;pointer-events:auto;scrollbar-width:none}
-#tray button{flex:1 0 64px;padding:4px 2px;min-height:52px;font-size:11px;line-height:1.2;border-radius:12px;background:linear-gradient(to top,rgba(0,0,0,.82) calc(var(--cd,0)*100%),var(--panel) 0)}
+#tray{display:flex;gap:4px;padding:2px 8px;pointer-events:auto}
+#tray button{flex:1 1 0;min-width:0;padding:4px 0;min-height:52px;font-size:10px;line-height:1.2;border-radius:12px;background:linear-gradient(to top,rgba(0,0,0,.82) calc(var(--cd,0)*100%),var(--panel) 0)}
 #tray button i{display:block;width:12px;height:12px;border-radius:50%;margin:0 auto 4px;background:var(--c);box-shadow:0 0 10px var(--c)}
 #tray button[aria-pressed=true]{border:2px solid var(--c);box-shadow:0 0 14px var(--c)}
 </style>
@@ -71,10 +75,13 @@ details b{color:var(--fg)}
   <div id="powers"><div id="handState"></div><div id="tray">
    <button data-p="1" aria-pressed="true" style="--c:#5ac4ff"><i></i>Bolt</button>
    <button data-p="2" aria-pressed="false" style="--c:#ff7a1a"><i></i>Meteor</button>
-   <button data-p="3" aria-pressed="false" style="--c:#c9a8ff"><i></i>Lightning</button>
+   <button data-p="3" aria-pressed="false" style="--c:#c9a8ff"><i></i>Shock</button>
    <button data-p="4" aria-pressed="false" style="--c:#a8f0ff"><i></i>Frost</button>
+   <button data-p="5" aria-pressed="false" style="--c:#d46bff"><i></i>Lance</button>
+   <button data-p="6" aria-pressed="false" style="--c:#7a6bff"><i></i>Vortex</button>
+   <button data-p="7" aria-pressed="false" style="--c:#9dff8a"><i></i>Heal</button>
   </div></div>
-  <div id="actions"><span></span><button id="blast">CAST</button></div>
+  <div id="actions"><button id="shield" aria-pressed="false">SHIELD</button><button id="blast">CAST</button></div>
  </div>
  <div id="scan" hidden><p id="scanText"></p><button id="scanCancel">Cancel</button></div>
  <div class="screen" id="menu">
@@ -86,7 +93,8 @@ details b{color:var(--fg)}
    <li><b>Point at the floor</b> and tap to open the rift.</li>
    <li><b>Tap an enemy</b> or hold CAST.</li>
    <li><b>Hand powers:</b> hold up 1 to 4 fingers to pick. Make a fist to charge, then push your hand forward.</li>
-   <li><b>Shield:</b> hold your open palm, thumb out, in front of the camera.</li>
+   <li><b>Shield:</b> hold your open palm, thumb out, in front of the camera, or hold the SHIELD button. It stops attacks from the side you face until its energy runs out.</li>
+   <li><b>Great powers:</b> show index and little finger to step through Lance, Vortex and Heal.</li>
    <li>Play in a clear space and watch where you walk.</li></ul></details>
   <p class="dim" id="msg">For Chrome on an Android phone with AR support.</p>
   <p class="dim">A game by Shaik Zayan Ahmed, Shaik Studios</p>
