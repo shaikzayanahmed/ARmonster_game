@@ -11,26 +11,6 @@ animate(P,s){const beat=Math.sin(s.t*9);P.core.pos[1]+=Math.sin(s.t*4)*.05;const
  P.ring.rot[1]+=s.t*2.6;P.ring.rot[2]+=Math.sin(s.t*1.4)*.25;
  for(let i=0;i<3;i++){P['tail'+i].rot[0]+=s.move*.7+Math.sin(s.t*11+i*2)*.3;P['tail'+i].rot[2]+=Math.cos(s.t*8+i)*.2;}}});
 
-R.define('rift_crawler',{height:.75,radius:.4,core:[0,.38,.1],color:'#7dff3a',
-build(K,root){const shell={color:'#191424',rough:.45,metal:.4,crack:'#8a40ff',crackAmt:.35},leg={color:'#241a30',rough:.5,metal:.35},eye={color:'#b8ff60',emissive:1.5};
- const B=root.part('body',[0,.36,0]);
- B.add(K.rock(.17,.14,3,2),{scale:[1,.75,1.15],...shell});
- const A=B.part('abdomen',[0,.04,-.18]);A.add(K.sphere(.23,18),{pos:[0,.05,-.14],scale:[1,.85,1.2],...shell});
- for(let i=0;i<4;i++)horn(K,A,[0,.2-i*.012,-.02-i*.09],[0,.38-i*.03,-.1-i*.11],.035,[0,0,.02],'#4a2a70');
- A.add(K.sphere(.07,10),{pos:[0,.17,-.27],scale:[1,.5,1.3],color:'#8cff40',emissive:1.1});A.glow([0,.24,-.27],.2,'#60ff20',.5);
- const H=B.part('head',[0,.02,.2]);H.add(K.rock(.11,.12,9,2),{scale:[1.1,.8,1],...shell});
- for(const[x,y,r]of[[.04,.045,.028],[.085,.02,.018],[.025,.08,.014]])mirror(s=>H.add(K.sphere(r,8),{pos:[s*x,y,.095],...eye}));
- H.glow([0,.05,.13],.12,'#80ff30',.55);
- mirror(s=>horn(K,H,[s*.055,-.04,.08],[s*.02,-.16,.21],.032,[s*.06,0,.02],'#d8c8a8',{rough:.4}));
- mirror((s,n)=>{for(let i=0;i<4;i++){const l=B.part('leg'+n+i,[s*.13,0,.13-i*.09]),z=(1.5-i)*.17;
-   l.add(K.tube([[0,0,0],[s*.19,.19,z*.55],[s*.37,.04,z*1.1],[s*.45,-.34,z*1.35]],[.04,.032,.022,.004],7),leg);l.add(K.sphere(.034,6),{pos:[s*.19,.19,z*.55],...shell});}});},
-animate(P,s){const a=s.attack,lunge=a?Math.sin(Math.PI*L.cl((a-.3)/.55)):0,rear=a?L.ease(a/.35)*(1-L.ease((a-.35)/.2)):0;
- P.body.pos[1]+=Math.abs(Math.sin(s.walk*2))*.018*s.move+Math.sin(s.t*2)*.008-rear*.05;P.body.rot[0]+=-rear*.45+lunge*.2;
- P.abdomen.rot[0]+=Math.sin(s.t*2.2)*.07+rear*.3;P.head.rot[1]+=Math.sin(s.t*1.3)*.15*(1-a);P.head.rot[0]+=lunge*.3+s.hit*.4;
- for(const[n,x]of[['L',1],['R',-1]])for(let i=0;i<4;i++){const ph=s.walk*2+(i%2?Math.PI:0)+(x>0?0:Math.PI),l=P['leg'+n+i];
-   l.rot[1]+=Math.sin(ph)*.3*s.move;l.rot[2]+=x*Math.max(0,Math.cos(ph))*.25*s.move;
-   if(i===0){l.rot[2]+=x*(rear*.8+lunge*.3);l.rot[1]-=x*lunge*.4;}}}});
-
 R.define('grave_priest',{height:1.85,radius:.42,core:[0,1.2,.12],color:'#5dffa8',
 build(K,root){const robe={color:'#14241e',rough:.95},trim={color:'#8a7a40',rough:.4,metal:.8},bone={color:'#b5ae90',rough:.6},soul={color:'#7dffbe',emissive:1.4};
  const B=root.part('body',[0,0,0]);

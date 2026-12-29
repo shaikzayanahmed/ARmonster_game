@@ -363,6 +363,10 @@ function unlock(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)
 
 /* ---- WebXR: true floor-anchored AR where the browser allows it ---- */
 let starting=false,pending=null,arOK=true;
+/* sculpting a creature takes a moment: do it one at a time while the menu or room scan is up, in the order they appear */
+const warmList=[...new Set(WAVES.flat())];
+function warm(){if(mode!=='play'&&warmList.length)R.instance(warmList.shift());if(warmList.length)setTimeout(warm,700);}
+setTimeout(warm,900);
 function noAR(){arOK=false;$('startXR').disabled=true;$('fight').hidden=true;
  $('msg').textContent='This browser cannot run room AR. Open the page in Chrome on an Android phone with Google Play Services for AR. iPhone Safari does not support it.';}
 if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{let allowed=true;try{const p=document.permissionsPolicy||document.featurePolicy;if(p)allowed=p.allowsFeature('xr-spatial-tracking');}catch(e){}if(!(ok&&allowed))noAR();},noAR);

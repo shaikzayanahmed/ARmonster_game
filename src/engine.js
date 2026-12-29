@@ -72,10 +72,12 @@ const R = (() => {
     add(g,o={}){const m=M.trs(o.pos||[0,0,0],o.rot||[0,0,0],typeof o.scale==='number'?[o.scale,o.scale,o.scale]:o.scale||[1,1,1]);
       const s=typeof o.scale==='number'?[1,1,1]:o.scale||[1,1,1],col=hex(o.color||'#888888'),cr=o.crack?hex(o.crack):[0,0,0];
       const base=this.data.length/16;
+      const sh=g.shade;
       for(let k=0;k<g.p.length;k+=3){const p=M.point(m,[g.p[k],g.p[k+1],g.p[k+2]]);
         const nl=[g.n[k]/(s[0]*s[0]||1),g.n[k+1]/(s[1]*s[1]||1),g.n[k+2]/(s[2]*s[2]||1)];
         const n=V.norm([m[0]*nl[0]+m[4]*nl[1]+m[8]*nl[2],m[1]*nl[0]+m[5]*nl[1]+m[9]*nl[2],m[2]*nl[0]+m[6]*nl[1]+m[10]*nl[2]]);
-        this.data.push(...p,...n,...col,o.emissive||0,o.rough??.75,o.metal||0,o.crack?(o.crackAmt??.6):0,...cr);}
+        const vc=o.paint?o.paint(p,n,sh?sh[k/3]:1):sh?col.map(x=>x*sh[k/3]):col;
+        this.data.push(...p,...n,...vc,o.emissive||0,o.rough??.75,o.metal||0,o.crack?(o.crackAmt??.6):0,...cr);}
       for(const k of g.i)this.idx.push(base+k);return this;}
     /* soft additive light halo attached to this part */
     glow(pos,size,color,alpha=.8){this.glows.push({pos,size,color:hex(color),alpha});return this;}
@@ -103,10 +105,10 @@ const R = (() => {
   ${NOISE}
   void main(){
    vec3 N=normalize(vN),E=normalize(eye-vW);if(dot(N,E)<0.)N=-N;
-   float a=ns(vO*14.),b=ns(vO*41.);
-   N=normalize(N+(ns3(vO*23.+7.)-.5)*.6*vM.y);
+   float a=ns(vO*14.),b=ns(vO*41.),d=ns(vO*97.);
+   N=normalize(N+(ns3(vO*23.+7.)-.5)*.62*vM.y+(ns3(vO*71.+3.)-.5)*.38);
    float rough=clamp(vM.y+(b-.5)*.25,.08,1.),metal=vM.z;
-   vec3 base=vC*(.62+.5*a+.28*b);
+   vec3 base=vC*(.55+.5*a+.3*b+.3*d);base=mix(vec3(dot(base,vec3(.3,.55,.15))),base,.86);
    float y=clamp((vW.y-baseY)/hgt,0.,1.);
    float ao=mix(.32,1.,smoothstep(0.,.55,y))*(.8+.2*smoothstep(-.9,.3,N.y));
    vec3 L=vec3(.4319,.7678,.4727),L2=vec3(-.636,.212,-.742),H=normalize(L+E);
@@ -119,17 +121,18 @@ const R = (() => {
    vec3 sky=vec3(.42,.5,.66),ground=vec3(.17,.13,.1);
    vec3 hemi=mix(ground,sky,.5+.5*N.y);
    vec3 sun=vec3(2.5,2.25,1.95);
-   vec3 col=base*(1.-metal*.85)*(hemi*1.15+sun*mix(nl,wrap*wrap,.5*rough))+spec*sun*nl*2.2;
+   vec3 col=base*(1.-metal*.85)*(hemi*.82+sun*mix(nl,wrap*wrap,.5*rough))+spec*sun*nl*2.2;
    vec3 R0=reflect(-E,N);
    vec3 env=mix(ground,sky*1.5,smoothstep(-.35,.6,R0.y))+vec3(1.3)*pow(max(dot(R0,L),0.),mix(40.,4.,rough));
    col+=env*F0*(1.-rough*.7)*(.25+metal);
    col*=ao*amb;
    float f1=1.-nv,fr=f1*f1*f1;
-   col+=(vec3(.3,.45,.85)*(.35+max(dot(N,L2),0.))+vC*metal)*fr*(1.1-.5*rough)*(.35+.65*ao);
+   col+=(vec3(.34,.42,.75)*(.2+1.5*max(dot(N,L2),0.))+vC*metal)*fr*(1.25-.5*rough)*(.35+.65*ao);
+   col+=base*vec3(.9,.28,.12)*max(dot(N,vec3(.3,-.9,.31)),0.)*.55;
    float pulse=.8+.2*sin(time*3.+vO.y*6.);
    col=mix(col,vC*(1.7+.5*a)*pulse,clamp(vM.x,0.,1.))+vC*max(vM.x-1.,0.)*2.2;
-   if(vM.w>0.){float v=abs(ns(vO*6.5+vec3(0,time*.15,0))+.5*ns(vO*13.)-.75);float k=1.-smoothstep(0.,.11*vM.w,v);
-    col+=vCC*(k*2.3+(1.-smoothstep(0.,.34*vM.w,v))*.3)*pulse;}
+   if(vM.w>0.){float v=abs(ns(vO*6.5+vec3(0,time*.15,0))+.5*ns(vO*13.)-.75);float patch_=smoothstep(.42,.66,ns(vO*3.7+11.));float k=(1.-smoothstep(0.,.07*vM.w,v))*patch_;
+    col+=vCC*(k*2.6+(1.-smoothstep(0.,.26*vM.w,v))*.18*patch_)*pulse;}
    col+=tint*tint*(fr*2.5+.12)+tint*fr;
    col=clamp((col*(2.51*col+.03))/(col*(2.43*col+.59)+.14),0.,1.);
    col=sqrt(col);
