@@ -2,9 +2,11 @@
 
 **Created by [Shaik Zayan Ahmed](https://github.com/shaikzayanahmed)**, Shaik Studios.
 
-Mobile AR magic combat game with ten 3D enemies built from code.
+Room AR magic combat game with fourteen 3D enemies built from code, seven powers and a hand shield.
 
-**Play:** https://shaikzayanahmed.github.io/ARmonster_game/ (after GitHub Pages is enabled)
+Needs Chrome on an Android phone with Google Play Services for AR.
+
+**Play:** https://shaikzayanahmed.github.io/ARmonster_game/
 
 ## Files
 - `index.html` is the whole game.

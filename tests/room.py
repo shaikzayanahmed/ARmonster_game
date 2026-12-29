@@ -40,7 +40,7 @@ with sync_playwright() as pw:
 
     check('room is mapped', "const w=__room.world;return w.known&&w.wall.size>20&&w.reach>1.5&&w.reach<3;")
     for i in ['void_spawn', 'bone_reaper', 'infernal_demon', 'ancient_golem', 'shadow_wraith', 'plague_beast',
-              'arcane_mage', 'stone_sentinel', 'elder_dragon', 'void_titan']:
+              'arcane_mage', 'stone_sentinel', 'ember_wisp', 'rift_crawler', 'grave_priest', 'frost_herald', 'elder_dragon', 'void_titan']:
         check(i + ' stays inside', f"""for(let n=0;n<3;n++){{const r=sim('{i}',40);if(r.outStart||r.outFrames){{console.log(r.outFrames);return false;}}}}return true;""")
     check('spawn point outside the room is moved in', "return !sim('bone_reaper',1,[0,0,-7]).outStart;")
     check('dragon circles indoors', "return sim('elder_dragon',8).moved>.5;")
@@ -51,6 +51,15 @@ with sync_playwright() as pw:
     check('floor stays put after the rift opens', """
       const R_=__room,y=__core.floor();R_.room.planes.push(quad([0,-.6,0],[1,-.6,0],[1,-.6,1],[0,-.6,1],true,'floor'));
       for(let i=0;i<20;i++)R_.mapRoom();return Math.abs(__core.floor()-y)<.001;""")
+    check('wisp explodes on reaching the player', """
+      __core.foes=[];const f=__core.spawn('ember_wisp',[0,0,-1.2],true);__core.foes=[f];f.born=2;f.awake=true;__core.S().hp=100;
+      for(let i=0;i<120&&!f.dead;i++)__core.think(f,1/30);return !!f.dead&&__core.S().hp<100&&__core.S().kills===0;""")
+    check('priest heals a hurt ally', """
+      __core.foes=[];const p=__core.spawn('grave_priest',[0,0,-1.8],true),a=__core.spawn('bone_reaper',[1,0,-1],true);__core.foes=[p,a];p.born=a.born=2;p.awake=true;p.cd=0;a.hp=20;
+      for(let i=0;i<90;i++){__core.S().hp=100;__core.think(p,1/30);}return a.hp>20;""")
+    check('herald armour soaks damage until it shatters', """
+      __core.foes=[];const f=__core.spawn('frost_herald',[0,0,-1.8],true);__core.foes=[f];f.born=2;const at=[9,9,9];
+      __core.damage(f,40,at);const soft=f.max-f.hp;__core.damage(f,200,at);const a=f.hp;__core.damage(f,40,at);return soft<20&&a-f.hp>30;""")
     br.close()
 
 if errors:

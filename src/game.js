@@ -12,11 +12,16 @@ const E={
  plague_beast:{n:'Plague Beast',hp:200,spd:1.3,dmg:12,ai:'plague',range:1.5,d:'Toxic quadruped. Leaves poison clouds, lunges and retreats.'},
  arcane_mage:{n:'Arcane Mage',hp:150,spd:.7,dmg:12,ai:'mage',range:5,d:'Keeps its distance and launches homing magic. Hit it mid-charge to interrupt.'},
  stone_sentinel:{n:'Stone Sentinel',hp:300,spd:.6,dmg:18,ai:'guard',range:1.8,d:'Blocks behind its shields. Strike while it swings the hammer.'},
+ ember_wisp:{n:'Ember Wisp',hp:70,spd:1.7,dmg:18,ai:'kamikaze',range:1,fly:1.1,d:'Living cinder. Rushes in and explodes. Shoot it early or take the blast on your shield.'},
+ rift_crawler:{n:'Rift Crawler',hp:90,spd:1.8,dmg:8,ai:'leap',range:1.1,d:'Fast spider. Scuttles low, rears up and pounces.'},
+ grave_priest:{n:'Grave Priest',hp:170,spd:.8,dmg:7,ai:'healer',range:5,d:'Heals the monsters around it. Kill it first.'},
+ frost_herald:{n:'Frost Herald',hp:260,spd:.6,dmg:8,ai:'herald',range:5,armor:130,d:'Throws ice shards. Its ice armour soaks damage until a heavy hit cracks it.'},
  elder_dragon:{n:'Elder Dragon',hp:3000,spd:1,dmg:14,ai:'dragon',boss:1,d:'Boss. Circles overhead, rains meteors, then lands and breathes fire.'},
  void_titan:{n:'Void Titan',hp:5000,spd:.4,dmg:18,ai:'titan',boss:1,d:'Final boss. Summons spawn and charges a collapse you must shoot down.'}
 };
 const ORDER=Object.keys(E);
-const WAVES=[['void_spawn','void_spawn','void_spawn','void_spawn'],['bone_reaper','void_spawn','void_spawn','bone_reaper'],['infernal_demon','bone_reaper','infernal_demon'],['arcane_mage','plague_beast','void_spawn','void_spawn'],['ancient_golem','shadow_wraith','shadow_wraith'],['stone_sentinel','infernal_demon','plague_beast','void_spawn'],['elder_dragon'],['stone_sentinel','arcane_mage','shadow_wraith','bone_reaper','plague_beast'],['void_titan']];
+const WAVES=[['void_spawn','void_spawn','void_spawn','void_spawn'],['bone_reaper','rift_crawler','rift_crawler'],['infernal_demon','ember_wisp','ember_wisp','bone_reaper'],['arcane_mage','plague_beast','void_spawn','void_spawn'],['grave_priest','bone_reaper','rift_crawler','rift_crawler'],['ancient_golem','shadow_wraith','shadow_wraith'],['elder_dragon'],['frost_herald','ember_wisp','ember_wisp','ember_wisp'],['stone_sentinel','infernal_demon','grave_priest','plague_beast'],['frost_herald','stone_sentinel','arcane_mage','shadow_wraith','rift_crawler'],['void_titan']];
+const MINIONS=ORDER.filter(id=>!E[id].boss);
 
 /* ---- sound ---- */
 let ac;
@@ -128,7 +133,7 @@ function findSpawn(rad,boss,near,far,arc){const spread=arc||(boss?.25:S.wave<3?1
  return best;}
 function spawn(id,at,quiet){const d=E[id],def=R.defs[id];let p=at;
  if(!p||!inRoom(p[0],p[2],def.radius))p=findSpawn(def.radius,d.boss);
- const f={id,d,def,inst:R.instance(id),p:p.slice(),y:d.fly||0,yaw:Math.atan2(eye[0]-p[0],eye[2]-p[2]),hp:d.hp,max:d.hp,born:0,t:rand(0,9),walk:0,move:0,attack:0,cd:rand(1.5,3),hit:0,dead:0,fly:0,phase:0,pt:0,alpha:1,expose:0,side:pick([-1,1]),r:def.radius,vx:0,vz:0,mass:Math.max(1,d.hp/90)};
+ const f={id,d,def,inst:R.instance(id),p:p.slice(),y:d.fly||0,yaw:Math.atan2(eye[0]-p[0],eye[2]-p[2]),hp:d.hp,max:d.hp,born:0,t:rand(0,9),walk:0,move:0,attack:0,cd:rand(1.5,3),hit:0,dead:0,fly:0,phase:0,pt:0,alpha:1,expose:0,side:pick([-1,1]),r:def.radius,armor:d.armor||0,vx:0,vz:0,mass:Math.max(1,d.hp/90)};
  foes.push(f);if(!quiet){sfx.spawn(from(p));if(d.boss){sfx.roar(from(p));banner(d.n.toUpperCase(),id==='void_titan'?'Shoot the charging orb to stop the collapse':'Shoot down the meteors');}}
  burst([p[0],floorY+.1,p[2]],def.color,26,2.2,.13,-1);return f;}
 const corePos=f=>{const c=f.def.core,s=Math.sin(f.yaw),co=Math.cos(f.yaw);return[f.p[0]+c[0]*co+c[2]*s,floorY+f.y+c[1],f.p[2]-c[0]*s+c[2]*co];};
@@ -143,6 +148,7 @@ function fire(dir){if(cool>0||mode!=='play'||paused||S.hp<=0)return;cool=.24;
 function damage(f,amt,at,v){const d=f.d;
  if(v&&!d.boss){const l=Math.hypot(v[0],v[2])||1,imp=4.5/f.mass;f.vx+=v[0]/l*imp;f.vz+=v[2]/l*imp;}let k=1,label='';
  if(V.len(V.sub(at,corePos(f)))<f.r*.55){k=1.6;label='WEAK POINT ';}
+ if(f.armor>0){f.armor-=amt*k;k*=.35;label='ARMOUR ';if(f.armor<=0){label='SHATTERED ';f.pt=0;shatter(corePos(f),'#9fe8ff',24,3,.08);noise(.4,.5,5000,from(at));}}
  if(d.ai==='golem'){k*=f.expose>0?1.8:.55;}
  if(d.ai==='guard'){const open=f.attack>.3||f.expose>0;k*=open?1.5:.4;if(!open)label='BLOCKED ';}
  if(d.ai==='dragon')k*=f.phase===0?.6:1.25;
@@ -190,6 +196,17 @@ function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4)
    if(f.pt>9&&!f.attack){burst(corePos(f),'#c05cff',22);f.p=findSpawn(f.r,false,4,6,1.2);f.ok=null;f.pt=0;burst(corePos(f),'#c05cff',22);}break;
   case'plague':if(f.pt>0){f.pt-=dt;mv=-1.3;}else if(dist>rng)mv=1;else attack(1.3,()=>{melee();clouds.push({p:[f.p[0],floorY+.5,f.p[2]],t:0});f.pt=1.6;});
    if(!f.attack&&f.cd<=0&&dist>3){attack(1.4,()=>bolt(corePos(f),3,'#7dff3a',8,.2,1,.3));}break;
+  case'kamikaze':f.y=1.1+Math.sin(f.t*3.1)*.2;if(dist>1){mv=dist<3?1.5:1;sm=Math.sin(f.t*4)*.6;}
+   else if(!blocked(corePos(f),eye)){const c=corePos(f);f.hp=0;f.dead=.001;hurt(d.dmg,f.p);burst(c,'#ff7a10',60,5,.16,1);shatter(c,f.def.color,18,3.5,.07);shake=.4;noise(.7,.6,500,from(c));buzz(60);}break;
+  case'leap':{if(f.attack){const u=clamp((f.attack-.35)/.4,0,1);f.y=Math.sin(Math.PI*u)*.45;if(u>0&&u<1&&dist>rng*.8){f.p[0]+=dir[0]*dt*4;f.p[2]+=dir[2]*dt*4;}}
+    else{f.y=0;if(dist>rng){mv=1;sm=Math.sin(f.t*3.4)*.9;}if(dist<3)attack(1.1,melee);}break;}
+  case'healer':if(dist>5*near)mv=1;else if(dist<3.2*near)mv=-1;sm=Math.sin(f.t*.8)*.4;f.y=.1;
+   attack(1.6,()=>{const hurtOnes=foes.filter(o=>o!==f&&!o.dead&&!o.d.boss&&o.hp<o.max);if(!hurtOnes.length){bolt(corePos(f),2.8,'#5dffa8',d.dmg,.18,1,1);return;}
+     for(const o of hurtOnes){const n=Math.round(Math.min(o.max-o.hp,o.max*.3));o.hp+=n;nums.push({p:corePos(o),t:0,s:'+'+n,c:'#8dffb0'});burst(corePos(o),'#5dffa8',18,1.4,.08,-2);}
+     burst(corePos(f),'#5dffa8',24,2,.1,-1);tone(500,1100,.5,'sine',.15,from(corePos(f)));});break;
+  case'herald':if(dist>5*near)mv=1;else if(dist<3.2*near)mv=-1;sm=Math.sin(f.t*.6)*.5;f.y=.1;
+   if(f.armor<=0){f.pt+=dt;if(f.pt>9){f.armor=d.armor;f.pt=0;burst(corePos(f),'#bfefff',30,2,.1,0);}}
+   attack(2,()=>{for(const sx of[-1,0,1])bolt(V.add(corePos(f),V.mul(side,sx*.7)),3.2,'#bfefff',d.dmg,.16,1,.6);});break;
   case'dragon':{const enr=f.hp<f.max*.45;f.pt+=dt;
    if(f.phase===0){f.fly=Math.min(1,f.fly+dt);/* circle as wide as the room allows; hover higher when close */
     const big=clamp(world.reach-.4,1.5,7.5),was=Math.atan2(f.p[0]-eye[0],-(f.p[2]-eye[2]));f.y+=(1.3+(7.5-big)*.1-f.y)*dt;f.move=0;
@@ -270,7 +287,7 @@ function update(dt){
 
 function nextWave(){waveT=0;S.wave++;
  if(S.wave>WAVES.length&&!S.endless){end(true);return;}
- queue=S.wave<=WAVES.length?WAVES[S.wave-1].slice():Array.from({length:Math.min(9,3+(S.wave-WAVES.length))},()=>pick(ORDER.slice(0,8)));
+ queue=S.wave<=WAVES.length?WAVES[S.wave-1].slice():Array.from({length:Math.min(9,3+(S.wave-WAVES.length))},()=>pick(MINIONS));
  if(S.wave>1)S.hp=Math.min(100,S.hp+35);spawnT=1.6;sfx.wave();banner('Wave '+S.wave,S.wave===1?'Tap an enemy or hold BLAST':'');}
 
 /* ---- render ---- */
@@ -281,7 +298,7 @@ function scene(){
   const fall=die*die,m=M.trs([f.p[0],base-rise-f.y*fall,f.p[2]],[-1.45*fall*(f.d.boss?.3:1),f.yaw,0],[sc*(.4+.6*b),sc,sc*(.4+.6*b)]);
   R.shadow([f.p[0],floorY+.01,f.p[2]],f.r*1.5*(f.y>.5?.7:1),.55*b*(1-die)*f.alpha);
   const al=(1-die)*f.alpha*clamp(b*1.6,0,1);
-  if(al>.02)R.draw(f.inst,m,{fade:al,flash:Math.max(0,f.hit-.5)*1.2+die*.8,tint:f.frozen>0?[.15,.4,.6]:f.expose>0&&f.d.ai==='golem'?[.05,.18,.3]:[0,0,0]});
+  if(al>.02)R.draw(f.inst,m,{fade:al,flash:Math.max(0,f.hit-.5)*1.2+die*.8,tint:f.frozen>0?[.15,.4,.6]:f.armor>0?[.04,.12,.2]:f.expose>0&&f.d.ai==='golem'?[.05,.18,.3]:[0,0,0]});
   if(b<1||die){const col=f.def.color,r=f.r*1.5;for(let i=0;i<22;i++){const a=i/22*TAU+T*3;R.glow([f.p[0]+Math.cos(a)*r,floorY+.04,f.p[2]+Math.sin(a)*r],.17,col,(die?1-die:1-b*.6));}
    if(b<1)R.glow([f.p[0],floorY+f.def.height*.4,f.p[2]],f.def.height*.6,col,(1-b)*.7);}}
  chunk=chunk||R.instance('chunk');for(const d of debris){const al=clamp((3.5-d.t)/.8,0,1);R.draw(chunk,M.trs(d.p,d.a,[d.s,d.s*.7,d.s]),{fade:al,tint:d.c});}
@@ -307,7 +324,7 @@ function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2)
 addEventListener('resize',resize);
 let last=0;
 function frame(now){requestAnimationFrame(frame);window.__powers&&window.__powers.frame();if(xr)return;const dt=Math.min(.05,(now-last)/1000||.016);last=now;const gl=R.gl;
- if(mode==='view'){viewT+=dt;const id=ORDER[viewIdx],def=R.defs[id],h=Math.max(def.height,id==='void_spawn'?1:0),asp=W/H,dist=h*(asp<1?2.9:2.2)+.6;
+ if(mode==='view'){viewT+=dt;const id=ORDER[viewIdx],def=R.defs[id],h=Math.max(def.height,def.radius*3,id==='void_spawn'?1:0),asp=W/H,dist=h*(asp<1?2.9:2.2)+.6;
   const cm=[1,0,0,0,0,1,0,0,0,0,1,0,0,h*.45,dist,1];R.gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   R.begin({proj:M.persp(.7,asp,.05,100),view:M.rigidInv(cm),eye:[0,h*.45,dist],time:viewT});
   R.pose(viewInst,{t:viewT,move:viewT%6<3?.8:0,walk:viewT*4,attack:viewT%6>4?(viewT%6-4)/2:0,hit:0,fly:0});
