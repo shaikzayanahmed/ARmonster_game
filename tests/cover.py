@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('http*://**', lambda r: r.abort())
     page.goto(PAGE)
-    page.click('#startV')
+    page.evaluate('__core.begin()')
     page.wait_for_timeout(500)
     # camera at eye height looking down -z, with everything seen at depth d
     page.evaluate("""window.depth=d=>{const C=__core;C.foes=[];C.bolts=[];C.S().hp=100;const e=C.eye;

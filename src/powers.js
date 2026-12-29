@@ -7,7 +7,6 @@ const P=[null,
  {n:'Meteor bomb',c:'#ff7a1a',cd:3},
  {n:'Lightning',c:'#c9a8ff',cd:2.2},
  {n:'Frost nova',c:'#a8f0ff',cd:6}];
-const v=$('cam');
 let sel=1,ready=[0,0,0,0,0],bombs=[],arcs=[],rings=[];
 function select(i){if(i===sel||!P[i])return;sel=i;bar();G.banner(P[i].n);G.tone(300+i*140,600+i*140,.15,'triangle',.1);}
 const targets=()=>G.foes().filter(f=>!f.dead&&f.born>.6&&f.alpha>.4);
@@ -128,12 +127,6 @@ function load(){return loading=loading||(async()=>{status('Loading hand tracking
  const m=await import(BASE+'/vision_bundle.mjs'),files=await m.FilesetResolver.forVisionTasks(BASE+'/wasm');
  const make=delegate=>m.HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate},runningMode:'VIDEO',numHands:1});
  tracker=await make('GPU').catch(()=>make('CPU'));status('Show your hand to the camera');})().catch(e=>{loading=null;status('Hand tracking could not load. Use the power buttons.');});}
-function track(){const v=$('cam'),now=performance.now();
- if(G.xr())return; /* floor AR feeds frames through xrHands() */
- if(G.mode()!=='play'||G.paused()||!v.srcObject){drop();return;}
- if(!tracker){load();return;}
- if(v.readyState<2||v.currentTime===lastT||now-lastRun<Math.max(gap,Math.min(130,cost*2.5)))return;lastT=v.currentTime;lastRun=now;
- detect(v,v.videoWidth,v.videoHeight,now);}
 /* source is the camera picture, shown "cover" style on screen */
 function detect(src,vw,vh,now){let res;const t0=performance.now();try{res=tracker.detectForVideo(src,now);}catch(e){return;}
  cost+=(performance.now()-t0-cost)*.2;
@@ -177,6 +170,6 @@ function overlay(g){if(!hand.on||!hand.lm||!hand.src)return;const L=hand.lm,vw=h
  const half=g.measureText(hand.label).width/2+8,tx=clamp(hand.x,half,W-half),ty=clamp(hand.y-r-12,70,H-20);g.strokeText(hand.label,tx,ty);g.fillText(hand.label,tx,ty);
  g.restore();}
 function reset(){ready=[0,0,0,0,0];bombs=[];arcs=[];rings=[];shieldUntil=0;shieldReady=0;drop();bar();}
-let tick=0,lastFrame=0;function frame(){const now=performance.now();if(lastFrame)pace(Math.min(100,now-lastFrame));lastFrame=now;track();if(++tick%6===0)bar();}
+let tick=0,lastFrame=0;function frame(){const now=performance.now();if(lastFrame)pace(Math.min(100,now-lastFrame));lastFrame=now;if(++tick%6===0)bar();}
 window.__powers={xrHands,_use:t=>tracker=t,update,render,overlay,frame,reset,cast,select,selected:()=>sel,_gesture:(h,t)=>gesture(h,t),_analyse:analyse,_feed:feed,_pace:pace,interval:()=>gap,shielded:()=>G.time()<shieldUntil,hand};
 })();

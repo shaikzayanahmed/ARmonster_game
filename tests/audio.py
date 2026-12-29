@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('http*://**', lambda r: r.abort())
     page.goto(PAGE)
-    page.click('#startV')
+    page.evaluate('__core.begin()')
     page.wait_for_timeout(300)
 
     def check(name, js):

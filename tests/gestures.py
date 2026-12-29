@@ -38,7 +38,7 @@ with sync_playwright() as pw:
         if not ok:
             failed.append(name)
 
-    page.click('#startV')
+    page.evaluate('__core.begin()')
     page.wait_for_timeout(800)
 
     check('finger count 0-4 at any roll and tilt', """
@@ -66,14 +66,6 @@ with sync_playwright() as pw:
     check('detection slows on slow frames and recovers', """
       for(let i=0;i<200;i++)__powers._pace(45);const slow=__powers.interval();for(let i=0;i<600;i++)__powers._pace(16);
       return slow===130&&__powers.interval()===45;""")
-
-    # whole loop: fake camera + mock tracker, overlay drawn every frame
-    page.reload()
-    page.evaluate(JS)
-    page.evaluate("""()=>__powers._use({detectForVideo:()=>{const a=mk({ext:[1,1,1,0]});return{landmarks:[a.lm],worldLandmarks:[a.world]};}})""")
-    page.click('#startAR')
-    page.wait_for_timeout(4000)
-    check('camera loop selects with a mocked tracker', "return __powers.selected()===3&&__powers.hand.on;")
 
     br.close()
 

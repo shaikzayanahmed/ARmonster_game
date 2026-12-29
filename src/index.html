@@ -1,89 +1,98 @@
 <title>Elemental Rift</title>
-<meta name="claude:search" content="A mobile AR magic combat game. Aim your phone, tap to fire arcane blasts and survive waves of ten 3D dark fantasy monsters, ending with a dragon and the Void Titan. Includes a bestiary to view each creature.">
+<meta name="claude:search" content="A room AR magic combat game. A rift opens on your floor and dark fantasy monsters climb out into your room. Tap or use hand gestures to cast powers and raise a shield, and view each creature in the bestiary.">
 <meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0d0f18;--fg:#efe9dc;--dim:#a9a6b8;--gold:#e9c77b;--arc:#8fdcff;--hp:#ff4d5e;--panel:rgba(14,15,26,.82);color-scheme:dark}
-html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+:root{--bg:#090a12;--fg:#efe9dc;--dim:#a9a6b8;--gold:#e9c77b;--arc:#8fdcff;--void:#8a4dff;--shield:#7dffd0;--hp:#ff4d5e;--panel:rgba(14,15,28,.78);--line:rgba(233,199,123,.34);color-scheme:dark}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font:15px/1.45 Inter,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #app{position:absolute;inset:0;overflow:hidden}
 [hidden]{display:none!important}
-video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+canvas{position:absolute;inset:0;width:100%;height:100%}
 #gl,#fx{touch-action:none}
-h1{font:700 clamp(34px,11vw,58px)/1 Cinzel,Georgia,serif;color:var(--gold);letter-spacing:.04em;margin:0;text-shadow:0 0 30px rgba(143,100,255,.55)}
-h2{font:700 24px Cinzel,Georgia,serif;color:var(--gold);margin:0}
+h1{font:900 clamp(40px,13vw,68px)/.98 Cinzel,Georgia,serif;letter-spacing:.06em;margin:0;background:linear-gradient(#fff3cf 20%,var(--gold) 55%,#8d6427);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px rgba(138,77,255,.75))}
+h2{font:700 26px Cinzel,Georgia,serif;color:var(--gold);margin:0;text-wrap:balance}
 p{margin:0;max-width:34em}
-.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;text-align:center;overflow:auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:radial-gradient(ellipse at 50% 30%,rgba(58,34,104,.55),rgba(10,11,19,.93) 70%)}
-button{font:600 15px system-ui,sans-serif;color:var(--fg);background:var(--panel);border:1px solid rgba(233,199,123,.45);border-radius:8px;padding:12px 18px;min-height:46px;cursor:pointer;touch-action:manipulation}
-button:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
-.main{background:linear-gradient(#f4d995,#c99c48);color:#1d1204;border:0;font-size:17px;width:min(300px,100%)}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;text-align:center;overflow:auto;padding-block:calc(20px + env(safe-area-inset-top,0px)) calc(20px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:radial-gradient(ellipse at 50% 24%,rgba(72,36,140,.55),rgba(9,10,18,.94) 68%)}
+#menu::before{content:"";position:absolute;left:50%;top:4%;width:min(150px,36vw);height:52%;transform:translateX(-50%) rotate(9deg);border-radius:50%;background:radial-gradient(closest-side,rgba(190,150,255,.55),rgba(110,60,230,.25) 55%,transparent);filter:blur(10px);pointer-events:none;animation:rift 6s ease-in-out infinite alternate}
+@keyframes rift{to{transform:translateX(-50%) rotate(-7deg) scaleX(.6);opacity:.65}}
+@media (prefers-reduced-motion:reduce){#menu::before{animation:none}}
+#menu>*{position:relative}
+button{font:600 15px Inter,system-ui,sans-serif;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 18px;min-height:46px;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--arc);outline-offset:2px}
+.main{background:linear-gradient(#ffe6a8,#c6933c);color:#1d1204;border:0;font:700 19px Cinzel,Georgia,serif;letter-spacing:.04em;width:min(300px,100%);min-height:56px;box-shadow:0 0 28px rgba(233,199,123,.35)}
 .alt{width:min(300px,100%)}
+.link{background:none;border:0;color:var(--dim);font-size:13px;text-decoration:underline;min-height:34px;padding:4px}
 .dim{color:var(--dim);font-size:13px}
+details{width:min(330px,100%);text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+summary{cursor:pointer;font-weight:600;text-align:center}
+details ul{margin:10px 0 2px;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--dim)}
+details b{color:var(--fg)}
 #hud{position:absolute;inset:0;pointer-events:none;padding:max(10px,env(safe-area-inset-top,0px)) 12px 12px}
 #hud button{pointer-events:auto}
 #top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-.bar{height:10px;border-radius:5px;background:rgba(0,0,0,.6);overflow:hidden;border:1px solid rgba(255,255,255,.25)}
+.bar{height:9px;border-radius:5px;background:rgba(0,0,0,.6);overflow:hidden;border:1px solid rgba(255,255,255,.22)}
 .bar i{display:block;height:100%;width:100%;background:var(--hp);transition:width .15s}
-#hpbox{width:44%;font-size:12px;font-weight:700;text-shadow:0 1px 3px #000}
-#wave{text-align:right;font:700 15px Cinzel,Georgia,serif;text-shadow:0 1px 4px #000}
-#wave span{display:block;font:600 12px system-ui;color:var(--dim)}
-#pause{min-height:36px;padding:4px 12px;margin-top:6px;font-size:13px}
+#hpbox{width:48%;font-size:11px;font-weight:800;letter-spacing:.06em;text-shadow:0 1px 3px #000;display:flex;flex-direction:column;gap:3px;background:var(--panel);border-radius:12px;padding:8px 10px}
+#wave{text-align:right;font:700 17px Cinzel,Georgia,serif;text-shadow:0 1px 4px #000}
+#wave span{display:block;font:600 12px Inter,system-ui;color:var(--dim)}
+#pause{min-height:36px;padding:4px 14px;margin-top:6px;font-size:13px}
 #boss{margin:8px auto 0;width:84%;text-align:center;font:700 14px Cinzel,serif;color:var(--gold);text-shadow:0 1px 4px #000}
 #boss i{background:linear-gradient(90deg,#a32cff,#ff6a1a)}
 #banner{position:absolute;left:0;right:0;top:24%;text-align:center;font:700 28px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 0 18px #000,0 0 30px #7a3cff;transition:opacity .4s;padding:0 16px}
-#banner small{display:block;font:500 14px system-ui;color:var(--fg);margin-top:6px}
-#blast{position:absolute;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:92px;height:92px;border-radius:50%;border:2px solid var(--arc);background:radial-gradient(circle,#dff6ff 0,#4ab8ff 30%,#2a2a8a 72%);box-shadow:0 0 26px rgba(90,180,255,.7);font-weight:800;font-size:13px;text-shadow:0 1px 4px #000;touch-action:none}
+#banner small{display:block;font:500 14px Inter,system-ui;color:var(--fg);margin-top:6px}
+#actions{position:absolute;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+#actions button{border-radius:50%;font:800 13px Inter,system-ui;letter-spacing:.06em;text-shadow:0 1px 4px #000;touch-action:none;padding:0}
+#blast{width:96px;height:96px;border:2px solid var(--arc);background:radial-gradient(circle,#dff6ff 0,#4ab8ff 30%,#2a2a8a 72%);box-shadow:0 0 26px rgba(90,180,255,.7)}
 #scan{position:absolute;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;pointer-events:none;text-shadow:0 1px 4px #000}
-#scan p{background:var(--panel);border-radius:10px;padding:8px 14px}
+#scan p{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px}
 #scan button{pointer-events:auto}
-#recenter{position:absolute;left:12px;top:calc(62px + env(safe-area-inset-top,0px));font-size:12px;min-height:34px;padding:4px 10px}
-#sense{position:absolute;left:12px;top:calc(102px + env(safe-area-inset-top,0px));font-size:12px;background:var(--panel);border-radius:10px;padding:4px 10px;min-height:30px;color:#ffb070}
-#sense[data-ok=true]{color:#8dffb0}
-#stick{position:absolute;left:22px;bottom:calc(30px + env(safe-area-inset-bottom,0px));width:108px;height:108px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,12,24,.35);pointer-events:auto;touch-action:none}
-#stick i{position:absolute;left:31px;top:31px;width:42px;height:42px;border-radius:50%;background:rgba(220,240,255,.75)}
 #hurt{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px #e0102a;opacity:0}
-#note{position:absolute;left:16px;right:16px;bottom:240px;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;transition:opacity .5s}
-#info{position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--panel);text-align:center}
-#info .row{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
-#powers{position:absolute;left:8px;right:8px;bottom:calc(150px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-#handState{grid-column:1/-1;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;min-height:1.4em}
-#powers button{padding:4px;min-height:40px;font-size:12px;background:linear-gradient(to top,rgba(0,0,0,.75) calc(var(--cd,0)*100%),var(--panel) 0)}
-#powers button[aria-pressed=true]{border:2px solid var(--arc);box-shadow:0 0 14px rgba(90,200,255,.8)}
-#coopList{text-align:right;white-space:pre;font-size:12px;font-weight:700;text-shadow:0 1px 3px #000;margin-top:4px}
+#note{position:absolute;left:16px;right:16px;bottom:230px;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;transition:opacity .5s}
+#info{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));background:var(--panel);border-radius:20px 20px 0 0;text-align:center}
+#info .row{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+#info .main{width:auto;min-height:46px;font-size:15px;padding:8px 18px}
+#powers{position:absolute;left:0;right:0;bottom:calc(128px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px}
+#handState{text-align:center;font-size:12px;text-shadow:0 1px 3px #000;min-height:1.4em;padding:0 12px}
+#tray{display:flex;gap:6px;overflow-x:auto;padding:2px 12px;pointer-events:auto;scrollbar-width:none}
+#tray button{flex:1 0 64px;padding:4px 2px;min-height:52px;font-size:11px;line-height:1.2;border-radius:12px;background:linear-gradient(to top,rgba(0,0,0,.82) calc(var(--cd,0)*100%),var(--panel) 0)}
+#tray button i{display:block;width:12px;height:12px;border-radius:50%;margin:0 auto 4px;background:var(--c);box-shadow:0 0 10px var(--c)}
+#tray button[aria-pressed=true]{border:2px solid var(--c);box-shadow:0 0 14px var(--c)}
 </style>
 <div id="app">
- <video id="cam" playsinline muted autoplay></video>
  <canvas id="gl"></canvas><canvas id="fx"></canvas>
  <div id="hurt"></div>
  <div id="hud" hidden>
-  <div id="top"><div id="hpbox">HEALTH <span id="hpn">100</span><div class="bar"><i id="hp"></i></div></div>
+  <div id="top"><div id="hpbox"><div>HEALTH <span id="hpn">100</span></div><div class="bar"><i id="hp"></i></div></div>
    <div id="wave">Wave 1<span>0 slain</span><button id="pause">Pause</button></div></div>
   <div id="boss" hidden><div></div><div class="bar"><i></i></div></div>
-  <div id="coopList"></div><div id="banner"></div><div id="note"></div>
-  <button id="recenter">Recentre</button><button id="sense"></button><div id="stick"><i></i></div><button id="blast">CAST</button>
-  <div id="powers"><span id="handState"></span><button data-p="1" aria-pressed="true">☝ Bolt</button><button data-p="2" aria-pressed="false">✌ Bomb</button><button data-p="3" aria-pressed="false">3 Lightning</button><button data-p="4" aria-pressed="false">4 Frost</button></div>
+  <div id="banner"></div><div id="note"></div>
+  <div id="powers"><div id="handState"></div><div id="tray">
+   <button data-p="1" aria-pressed="true" style="--c:#5ac4ff"><i></i>Bolt</button>
+   <button data-p="2" aria-pressed="false" style="--c:#ff7a1a"><i></i>Meteor</button>
+   <button data-p="3" aria-pressed="false" style="--c:#c9a8ff"><i></i>Lightning</button>
+   <button data-p="4" aria-pressed="false" style="--c:#a8f0ff"><i></i>Frost</button>
+  </div></div>
+  <div id="actions"><span></span><button id="blast">CAST</button></div>
  </div>
  <div id="scan" hidden><p id="scanText"></p><button id="scanCancel">Cancel</button></div>
  <div class="screen" id="menu">
   <h1>ELEMENTAL<br>RIFT</h1>
-  <p>Monsters are tearing into your room. Turn with your phone to find them.</p>
-  <p class="dim"><b>Hand powers:</b> hold up 1 to 4 fingers to pick a power. Show a fist to charge it, then quickly push your hand forward to cast. Hold your open palm, thumb out, to raise a shield for a few seconds. Hold the phone in your other hand.</p>
+  <p>A rift opens on your floor. Walk around your room and drive the monsters back.</p>
+  <button class="main" id="startXR">Enter the Rift</button>
+  <button class="alt" id="best">Bestiary</button>
+  <details><summary>How to play</summary><ul>
+   <li><b>Point at the floor</b> and tap to open the rift.</li>
+   <li><b>Tap an enemy</b> or hold CAST.</li>
+   <li><b>Hand powers:</b> hold up 1 to 4 fingers to pick. Make a fist to charge, then push your hand forward.</li>
+   <li><b>Shield:</b> hold your open palm, thumb out, in front of the camera.</li>
+   <li>Play in a clear space and watch where you walk.</li></ul></details>
+  <p class="dim" id="msg">For Chrome on an Android phone with AR support.</p>
   <p class="dim">A game by Shaik Zayan Ahmed, Shaik Studios</p>
-  <button class="main" id="startAR">Start AR battle</button>
-  <button class="alt" id="startXR" hidden>Walk-around AR (floor detection)<small class="dim" style="display:block;font-weight:400">Walk around, with hand gestures</small></button>
-  <button class="alt" id="friends">Play with friends</button>
-  <button class="alt" id="swarm">Mega swarm mode</button>
-  <button class="alt" id="startV">Play without camera</button>
-  <button class="alt" id="best">Bestiary: see all 10 enemies</button>
-  <button class="alt" id="dbgToggle">Performance report: off</button>
-  <p class="dim" id="msg">For camera and motion AR, open this in Chrome or Safari on your phone. Stand in a clear space and stay aware of your surroundings.</p>
+  <button class="link" id="dbgToggle">Performance report: off</button>
  </div>
- <div class="screen" id="coop" hidden><h2>Play with friends</h2>
-  <p class="dim">Same room, 2 to 4 phones, all with internet (same Wi-Fi works best).</p>
-  <button class="main" id="coopHost">Host a game</button>
-  <div id="coopJoinRow" style="display:flex;gap:8px;width:min(300px,100%)"><input id="coopInput" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" aria-label="Room code" style="flex:1;min-width:0;font:700 22px monospace;text-align:center;text-transform:uppercase;background:var(--panel);color:var(--fg);border:1px solid rgba(233,199,123,.45);border-radius:8px"><button id="coopJoin">Join</button></div>
-  <h1 id="coopCode" style="font-size:30px"></h1><p id="coopStatus"></p><p class="dim" id="coopPlace"></p>
-  <button class="alt" id="coopSwarm" hidden>Mode: campaign</button><button class="main" id="coopEnter" hidden>Enter battle</button><button class="alt" id="coopBack">Back</button></div>
- <div class="screen" id="fix" hidden style="z-index:5"><h2>Turn on motion sensors</h2><p id="fixSteps"></p><p class="dim" id="fixInfo"></p><button class="main" id="fixReload">Reload</button><button class="alt" id="fixClose">Keep swiping instead</button></div>
  <div class="screen" id="paused" hidden><h2>Paused</h2><button class="main" id="resume">Resume</button><button class="alt" id="quit">Quit to menu</button></div>
  <div class="screen" id="over" hidden><h2 id="overT"></h2><p id="overP"></p><button class="main" id="again">Play again</button><button class="alt" id="endless" hidden>Continue in endless mode</button><button class="alt" id="toMenu">Menu</button></div>
- <div id="info" hidden><h2 id="iname"></h2><p class="dim" id="idesc" style="margin:4px auto 0"></p><div class="row"><button id="prev">Previous</button><button id="fight">Fight it</button><button id="next">Next</button><button id="back">Menu</button></div></div>
+ <div id="info" hidden><h2 id="iname"></h2><p class="dim" id="idesc" style="margin:4px auto 0"></p><div class="row"><button id="prev">Previous</button><button class="main" id="fight">Fight it</button><button id="next">Next</button><button id="back">Menu</button></div></div>
 </div>

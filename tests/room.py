@@ -29,7 +29,7 @@ with sync_playwright() as pw:
     page.route('http*://**', lambda r: r.abort())
     page.goto(PAGE)
     page.evaluate(SETUP)
-    page.click('#startV')
+    page.evaluate('__core.begin()')
     page.wait_for_timeout(500)
 
     def check(name, js):
