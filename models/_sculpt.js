@@ -70,6 +70,8 @@ R.kit.flesh=flesh;R.kit.simplify=simplify;R.kit.noise=noise;
 
 /* ---- the frightening details every creature shares ---- */
 const K=R.kit;
+/* two tones broken up by noise, darkened where the sculpt folds in */
+L.skin=(a,b,f=11)=>(p,n,s)=>{const t=Math.min(1,Math.max(0,(noise(p[0]*f,p[1]*f,p[2]*f)-.42)*3+.5)),v=.55+.9*noise(p[0]*f*4,p[1]*f*4,p[2]*f*4),k=s*s*v;return[(a[0]+(b[0]-a[0])*t)*k,(a[1]+(b[1]-a[1])*t)*k,(a[2]+(b[2]-a[2])*t)*k];};
 /* a burning pinprick set deep in a socket */
 L.eye=(part,pos,r,color,halo=4)=>{part.add(K.sphere(r,8),{pos,scale:[1.35,.62,.8],color,emissive:1.5});part.glow([pos[0],pos[1],pos[2]+r],r*halo,color,.75);};
 /* a row of crooked needle teeth along a curve a-b-c, pointing by dir */

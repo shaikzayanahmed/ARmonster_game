@@ -1,8 +1,5 @@
 /* Sculpted horrors: Void Spawn, Bone Reaper, Infernal Demon, Rift Crawler */
-{ const {mirror,horn,biped,walk,eye,fangs,talon}=L,K0=R.kit;
-/* two tones broken up by noise, darkened where the sculpt folds in */
-const skin=(a,b,f=11,wet)=>(p,n,s)=>{const t=Math.min(1,Math.max(0,(K0.noise(p[0]*f,p[1]*f,p[2]*f)-.42)*3+.5)),v=.55+.9*K0.noise(p[0]*f*4,p[1]*f*4,p[2]*f*4),k=s*s*v;return[(a[0]+(b[0]-a[0])*t)*k,(a[1]+(b[1]-a[1])*t)*k,(a[2]+(b[2]-a[2])*t)*k];};
-
+{ const {mirror,horn,biped,walk,eye,fangs,talon,skin}=L;
 R.define('void_spawn',{height:.8,radius:.3,core:[0,.45,0],color:'#9b4dff',
 build(K,root){const hide={paint:skin([.2,.1,.24],[.42,.17,.3],13),rough:.28},dk={paint:skin([.13,.06,.16],[.3,.1,.22],16),rough:.3};
  const o=root.part('orb',[0,.45,0]);
