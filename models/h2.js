@@ -1,7 +1,6 @@
 /* Sculpted bodies for Ancient Golem, Stone Sentinel, Shadow Wraith, Arcane Mage, Plague Beast.
    Only the geometry is replaced: each keeps the rig and movement from its original definition. */
 { const {mirror,horn,biped,eye,fangs,talon,skin,P2}=L,K0=R.kit;
-const make=(part,m,cell,o={})=>shapes=>part.add(K0.flesh(shapes,{cell,k:.05,lump:.012,lumpF:15,...o}),m);
 const rags=(part,pts,len,w,color,seed)=>{const rnd=K0.rng(seed);for(const[x,y,z]of pts){const l=len*(.5+rnd()),a=Math.atan2(x,z),tx=Math.cos(a)*w,tz=-Math.sin(a)*w;
  part.add(K0.membrane([[x-tx,y,z-tz],[x+tx,y,z+tz],[x+tx*.8,y-l*.55,z+tz*.8],[x+tx*.1,y-l,z+tz*.1],[x-tx*.2,y-l*.5,z-tz*.2],[x-tx*.9,y-l*.75,z-tz*.9]]),{color,rough:1});}};
 
