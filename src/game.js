@@ -262,7 +262,7 @@ function update(dt){
  if(holding&&(!window.__powers||window.__powers.selected()===1))fire(fwd());
  window.__nav.record(eye[0],eye[2]);
  window.__powers&&window.__powers.update(dt);
- if(queue.length){spawnT-=dt;if(spawnT<=0){spawn(queue.shift());spawnT=1.1;}}
+ if(queue.length){spawnT-=dt;if(spawnT<=0&&prepared(queue[0])){spawn(queue.shift());spawnT=1.1;}}
  else if(!foes.length&&mode==='play'){waveT+=dt;if(waveT>2.2)nextWave();}
  for(const f of foes.slice())think(f,dt);
  physics(dt);
@@ -347,7 +347,7 @@ function clearFight(){foes=[];shots=[];bolts=[];parts=[];clouds=[];nums=[];queue
 function reset(){if(!xr)eye=[0,1.5,0];clearFight();window.__powers&&window.__powers.reset();waveT=0;window.__nav.reset();paused=false;S={hp:100,wave:0,kills:0,endless:false};}
 let soloId=null;
 function begin(solo){reset();soloId=solo||null;practice=!!solo;mode='play';show(null);$('info').hidden=true;$('scan').hidden=true;$('hud').hidden=false;
- if(solo){S.wave=WAVES.length+1;if(!xr)updateCam();spawn(solo);}else{waveT=1.2;}
+ if(solo){S.wave=WAVES.length+1;if(!xr)updateCam();if(prepared(solo))spawn(solo);else{queue=[solo];spawnT=0;}}else{waveT=1.2;}
  const n=$('note');n.textContent='Walk around. Tap where you want to cast.';n.style.opacity=1;setTimeout(()=>n.style.opacity=0,5000);
  if(xr)setTimeout(()=>{const m=window.__occlude&&window.__occlude.mode;if(mode!=='play'||!xr)return;n.textContent={depth:'Walls and furniture now hide monsters.',planes:'Detected walls hide monsters. Look at your walls to map them.',none:'No walls mapped yet. Look slowly at your walls.'}[m]||'';n.style.opacity=1;setTimeout(()=>n.style.opacity=0,4000);},5500);}
 /* the AR session stays open, so "play again" does not need a new room scan */
@@ -363,10 +363,18 @@ function unlock(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)
 
 /* ---- WebXR: true floor-anchored AR where the browser allows it ---- */
 let starting=false,pending=null,arOK=true;
-/* sculpting a creature takes a moment: do it one at a time while the menu or room scan is up, in the order they appear */
-const warmList=[...new Set(WAVES.flat())];
+/* Sculpting a creature takes seconds on a phone, so a second processor core does it, in the order they appear.
+   Where that is not possible they are built one at a time while no fight is on. */
+const warmList=[...new Set(WAVES.flat())];let sculptor=null;
+function ask(){while(warmList.length&&R.ready(warmList[0]))warmList.shift();if(warmList.length)sculptor.postMessage(warmList[0]);else{sculptor.terminate();sculptor=null;}}
 function warm(){if(mode!=='play'&&warmList.length)R.instance(warmList.shift());if(warmList.length)setTimeout(warm,700);}
-setTimeout(warm,900);
+function noWorker(){if(sculptor)sculptor.terminate();sculptor=null;setTimeout(warm,900);}
+/* true once the creature can appear without building it here; otherwise moves it to the front of the line */
+function prepared(id){if(R.ready(id)||!sculptor)return true;const i=warmList.indexOf(id);if(i>1)warmList.splice(1,0,...warmList.splice(i,1));else if(i<0)return true;return false;}
+function startSculptor(){try{const code="'use strict';\n"+$('models').textContent+"\nonmessage=e=>{const t=R.build(e.data),move=[],walk=p=>{if(p.data)move.push(p.data.buffer,p.idx.buffer);p.kids.forEach(walk);};walk(t);postMessage({id:e.data,tree:t},move);};";
+ sculptor=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+ sculptor.onmessage=e=>{R.adopt(e.data.id,e.data.tree);if(warmList[0]===e.data.id)warmList.shift();ask();};
+ sculptor.onerror=e=>{console.error('Background model builder failed: '+e.message);noWorker();};ask();}catch(e){noWorker();}}
 function noAR(){arOK=false;$('startXR').disabled=true;$('fight').hidden=true;
  $('msg').textContent='This browser cannot run room AR. Open the page in Chrome on an Android phone with Google Play Services for AR. iPhone Safari does not support it.';}
 if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{let allowed=true;try{const p=document.permissionsPolicy||document.featurePolicy;if(p)allowed=p.allowsFeature('xr-spatial-tracking');}catch(e){}if(!(ok&&allowed))noAR();},noAR);
@@ -431,7 +439,7 @@ click('prev',()=>view(viewIdx-1));click('next',()=>view(viewIdx+1));click('back'
 click('pause',()=>{paused=true;holding=false;show('paused');});click('resume',()=>{paused=false;show(null);});click('quit',leave);click('toMenu',leave);
 click('again',()=>{if(xr)begin(soloId);else startXR(soloId);});
 click('endless',()=>{S.endless=true;S.wave=WAVES.length;S.hp=100;mode='play';show(null);$('hud').hidden=false;waveT=0;nextWave();});
-try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);}catch(e){$('msg').textContent=e.message;}
+try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);startSculptor();}catch(e){$('msg').textContent=e.message;}
 window.__game={xr:()=>!!xr,downed:()=>S.hp<=0,foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,
  shake:v=>shake=Math.max(shake,v),heal:n=>S.hp=Math.min(100,S.hp+n),holdingBlast:()=>holding,blocked,
  spark:(p,c,s,life)=>{if(parts.length<420)parts.push({p:p.slice(),v:[rand(-.3,.3),rand(-.3,.3),rand(-.3,.3)],c,s,life,t:0,g:0});},

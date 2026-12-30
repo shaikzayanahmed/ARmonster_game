@@ -164,7 +164,7 @@ const R = (() => {
     gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
     const loc={a:{},u:{}};let n=gl.getProgramParameter(p,gl.ACTIVE_ATTRIBUTES);for(let i=0;i<n;i++){const x=gl.getActiveAttrib(p,i).name;loc.a[x]=gl.getAttribLocation(p,x);}
     n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const x=gl.getActiveUniform(p,i).name;loc.u[x]=gl.getUniformLocation(p,x);}return{p,...loc};}
-  function init(canvas,opts={}){gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:true,xrCompatible:!!opts.xr,preserveDrawingBuffer:!!opts.preserve});
+  function init(canvas,opts={}){gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:true,powerPreference:'high-performance',xrCompatible:!!opts.xr,preserveDrawingBuffer:!!opts.preserve});
     if(!gl)throw new Error('WebGL is not available on this device');prog=compile(VS,FS);fx=compile(FVS,FFS);fxBuf=gl.createBuffer();noise=noiseTexture();return gl;}
   function noiseTexture(){const N=256,d=new Uint8Array(N*N*4),r=rng(1337),a=new Uint8Array(N*N),b=new Uint8Array(N*N);
     for(let i=0;i<N*N;i++){a[i]=r()*256;b[i]=r()*256;}
@@ -172,16 +172,24 @@ const R = (() => {
     const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,N,N,0,gl.RGBA,gl.UNSIGNED_BYTE,d);
     for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.REPEAT]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t;}
   const cache={};
-  /* builds (once) the GPU meshes for a definition and returns a fresh posable instance */
+  /* shape a definition into plain arrays. No GL here, so a background worker can do it. */
+  function build(id){const def=defs[id],root=new Part('root');def.build(kit,root);
+    const pack=p=>{const n=p.data.length/16;if(n>65535)throw new Error(id+': part '+p.name+' exceeds 65535 vertices, split it');
+      return{name:p.name,pos:p.rest.pos,rot:p.rest.rot,glows:p.glows,data:p.idx.length?new Float32Array(p.data):null,idx:p.idx.length?new Uint16Array(p.idx):null,kids:p.kids.map(pack)};};
+    return pack(root);}
+  /* put a shaped model into GPU memory */
+  function adopt(id,tree){if(cache[id])return;let tris=0;
+    const up=t=>{const c=new Part(t.name,t.pos,t.rot);c.glows=t.glows;
+      if(t.idx){c.vbo=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,c.vbo);gl.bufferData(gl.ARRAY_BUFFER,t.data,gl.STATIC_DRAW);
+        c.ibo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,c.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,t.idx,gl.STATIC_DRAW);c.count=t.idx.length;tris+=c.count/3;}
+      c.kids=t.kids.map(up);return c;};
+    cache[id]={root:up(tree),tris};}
+  /* returns a fresh posable instance, building now if it was not prepared earlier */
   function instance(id){const def=defs[id];
-    if(!cache[id]){const root=new Part('root');def.build(kit,root);let tris=0;
-      (function up(p){if(p.idx.length){if(p.data.length/16>65535)throw new Error(id+': part '+p.name+' exceeds 65535 vertices, split it');
-        p.vbo=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,p.vbo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(p.data),gl.STATIC_DRAW);
-        p.ibo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,p.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(p.idx),gl.STATIC_DRAW);
-        p.count=p.idx.length;tris+=p.count/3;p.data=null;p.idx=null;}p.kids.forEach(up);})(root);
-      cache[id]={root,tris};}
+    if(!cache[id])adopt(id,build(id));
     const parts={},clone=s=>{const c=new Part(s.name,s.rest.pos,s.rest.rot);c.vbo=s.vbo;c.ibo=s.ibo;c.count=s.count;c.glows=s.glows;parts[c.name]=c;c.kids=s.kids.map(clone);return c;};
     const root=clone(cache[id].root);parts.root=root;return{def,root,parts,tris:cache[id].tris};}
+  const ready=id=>!!cache[id];
   function pose(inst,state){for(const n in inst.parts){const p=inst.parts[n];for(let k=0;k<3;k++){p.pos[k]=p.rest.pos[k];p.rot[k]=p.rest.rot[k];p.scale[k]=1;}}
     if(inst.def.animate)inst.def.animate(inst.parts,state);}
   function walk(part,parent,fn){if(!part.vis)return;const m=M.mul(parent,M.trs(part.pos,part.rot,part.scale));fn(part,m);for(const c of part.kids)walk(c,m,fn);}
@@ -231,5 +239,5 @@ const R = (() => {
     F.smoke.sort((a,b)=>depth(a)-depth(b));
     flush(F.shadows,[]);flush(F.smoke,[]);flush(F.glows,F.bolts);
     for(const n in fx.a)gl.disableVertexAttribArray(fx.a[n]);gl.depthMask(true);}
-  return{V,M,kit,defs,define,init,instance,pose,draw,begin,end,glow,smoke,bolt,shadow,get gl(){return gl;}};
+  return{V,M,kit,defs,define,init,instance,build,adopt,ready,pose,draw,begin,end,glow,smoke,bolt,shadow,get gl(){return gl;}};
 })();
