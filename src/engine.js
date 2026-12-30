@@ -164,7 +164,8 @@ const R = (() => {
     gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
     const loc={a:{},u:{}};let n=gl.getProgramParameter(p,gl.ACTIVE_ATTRIBUTES);for(let i=0;i<n;i++){const x=gl.getActiveAttrib(p,i).name;loc.a[x]=gl.getAttribLocation(p,x);}
     n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const x=gl.getActiveUniform(p,i).name;loc.u[x]=gl.getUniformLocation(p,x);}return{p,...loc};}
-  function init(canvas,opts={}){gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:true,powerPreference:'high-performance',xrCompatible:!!opts.xr,preserveDrawingBuffer:!!opts.preserve});
+  function init(canvas,opts={}){const o={alpha:true,premultipliedAlpha:true,antialias:true,powerPreference:'high-performance',xrCompatible:!!opts.xr,preserveDrawingBuffer:!!opts.preserve};
+    gl=canvas.getContext('webgl2',o)||canvas.getContext('webgl',o);
     if(!gl)throw new Error('WebGL is not available on this device');prog=compile(VS,FS);fx=compile(FVS,FFS);fxBuf=gl.createBuffer();noise=noiseTexture();return gl;}
   function noiseTexture(){const N=256,d=new Uint8Array(N*N*4),r=rng(1337),a=new Uint8Array(N*N),b=new Uint8Array(N*N);
     for(let i=0;i<N*N;i++){a[i]=r()*256;b[i]=r()*256;}

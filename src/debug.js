@@ -40,6 +40,7 @@ function report(){sample();const s=stats(),P=window.__powers,r=n=>n.toFixed(1),c
  'Secure page: '+isSecureContext+', in frame: '+(window!==top),
  'WebXR AR: '+seen.xr,
  'Hand tracking: '+(seen.hands||'not started')+(P?', check every '+Math.round(P.interval())+' ms':''),
+ P&&P.looks?'Hand model: '+P.looks().where+', '+r(P.looks().model)+' ms per look, copy '+r(P.looks().copy)+' ms':'',
  'Recent errors: '+(errors.length?'\n- '+errors.join('\n- '):'none')].filter(Boolean).join('\n');}
 function copy(){const text=report(),box=panel.querySelector('textarea'),btn=panel.querySelector('button');
  const fallback=()=>{box.hidden=false;box.value=text;box.focus();box.select();let ok=false;try{ok=document.execCommand('copy');}catch(e){}btn.textContent=ok?'Copied':'Hold the text to copy it';if(ok)box.hidden=true;};

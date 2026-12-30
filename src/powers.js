@@ -169,47 +169,84 @@ function feed(lm,world,vw,vh,now){if(now-hand.seen>GAP)filters=[];
 
 /* ---- camera hand tracking (MediaPipe) ---- */
 const BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 let tracker=null,loading=null,lastT=-1,lastRun=0,gap=60,cost=0,frameMs=16;
 /* detect less often when the phone struggles (slow frames or a slow model), more often when it has room */
 function pace(ms){frameMs+=(ms-frameMs)*.05;gap=clamp(gap+(frameMs>24?.6:frameMs<19?-.4:0),45,130);}
 function status(t){$('handState').textContent=t;}
 function load(){return loading=loading||(async()=>{status('Loading hand tracking…');
  const m=await import(BASE+'/vision_bundle.mjs'),files=await m.FilesetResolver.forVisionTasks(BASE+'/wasm');
- const make=delegate=>m.HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate},runningMode:'VIDEO',numHands:1});
+ const make=delegate=>m.HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numHands:1});
  tracker=await make('GPU').catch(()=>make('CPU'));status('Show your hand to the camera');})().catch(e=>{loading=null;status('Hand tracking could not load. Use the power buttons.');});}
-/* source is the camera picture, shown "cover" style on screen */
-function detect(src,vw,vh,now){let res;const t0=performance.now();try{res=tracker.detectForVideo(src,now);}catch(e){return;}
- cost+=(performance.now()-t0-cost)*.2;
- const lm=res.landmarks&&res.landmarks[0];
+/* what the tracker saw in a picture vw x vh, shown "cover" style on screen */
+function handle(res,vw,vh,now){const lm=res&&res.landmarks&&res.landmarks[0];
  if(!lm){if(now-hand.seen>500){drop();status('Show your hand to the camera');}return;}
- hand.src=src;hand.sw=vw;hand.sh=vh;feed(lm,res.worldLandmarks&&res.worldLandmarks[0],vw,vh,now);status(hand.label);}
+ feed(lm,res.worldLandmarks&&res.worldLandmarks[0],vw,vh,now);status(hand.label);}
+/* on the game's own thread: only where the background tracker cannot run */
+function detect(src,vw,vh,now){let res;const t0=performance.now();try{res=tracker.detectForVideo(src,now);}catch(e){return;}
+ spent.model=performance.now()-t0;cost+=(spent.model-cost)*.2;handle(res,vw,vh,now);}
 
-/* ---- floor AR: copy the WebXR camera texture to a small canvas for the tracker ---- */
+/* ---- the background tracker: the hand model runs on another processor core, so the game never waits for it ---- */
+const WORKER=`let t=null;
+onmessage=async e=>{const m=e.data;
+ if(m.base){try{const src=await(await fetch(m.base+'/vision_bundle.cjs')).text(),mod={exports:{}};new Function('module','exports',src)(mod,mod.exports);
+   const v=mod.exports,files=await v.FilesetResolver.forVisionTasks(m.base+'/wasm');
+   const make=delegate=>v.HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:m.model,delegate},runningMode:'VIDEO',numHands:1});
+   t=await make('GPU').catch(()=>make('CPU'));postMessage({ready:true});}catch(err){postMessage({fail:String(err&&err.message||err)});}return;}
+ const s=performance.now();try{const r=t.detectForVideo(new ImageData(new Uint8ClampedArray(m.px),m.w,m.h),m.now);
+   postMessage({res:{landmarks:r.landmarks,worldLandmarks:r.worldLandmarks},w:m.w,h:m.h,now:m.now,ms:performance.now()-s});}catch(err){postMessage({error:true});}};`;
+let worker=null,workerReady=false,noWorker=false,busy=false,failures=0,giveUp=0;
+const spent={copy:0,model:0};
+function dropWorker(){clearTimeout(giveUp);if(worker)worker.terminate();worker=null;workerReady=busy=false;noWorker=true;load();}
+function start(){if(tracker||worker)return;if(noWorker){load();return;}status('Loading hand tracking…');
+ try{worker=new Worker(URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'})));}catch(e){noWorker=true;load();return;}
+ worker.onerror=dropWorker;giveUp=setTimeout(dropWorker,30000);
+ worker.onmessage=e=>{const m=e.data;
+  if(m.ready){clearTimeout(giveUp);workerReady=true;status('Show your hand to the camera');return;}
+  busy=false;if(m.fail){dropWorker();return;}if(m.error){if(++failures>3)dropWorker();return;}
+  failures=0;spent.model=m.ms;if(G.mode()==='play'&&!G.paused())handle(m.res,m.w,m.h,m.now);};
+ worker.postMessage({base:BASE,model:MODEL});}
+
+/* ---- floor AR: shrink the WebXR camera texture for the tracker ---- */
 let cap=null;
-function capture(gl,tex,cw,ch){const k=288/Math.max(cw,ch),w=Math.round(cw*k),h=Math.round(ch*k);
- if(!cap||cap.gl!==gl||cap.w!==w||cap.h!==h){const prog=gl.createProgram();
-  for(const[type,src]of[[gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}'],[gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,u).rgb,1.);}']]){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);gl.attachShader(prog,sh);}
-  gl.bindAttribLocation(prog,0,'p');gl.linkProgram(prog);
-  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-  gl.activeTexture(gl.TEXTURE1);const out=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,out);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-  for(const[n,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,n,v);
-  const fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,out,0);
-  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');
-  cap={gl,w,h,prog,buf,fbo,canvas,ctx,img:ctx.createImageData(w,h),px:new Uint8Array(w*h*4)};}
+function setup(gl,w,h){const prog=gl.createProgram();
+ for(const[type,src]of[[gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}'],[gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,u).rgb,1.);}']]){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);gl.attachShader(prog,sh);}
+ gl.bindAttribLocation(prog,0,'p');gl.linkProgram(prog);
+ const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+ gl.activeTexture(gl.TEXTURE1);const out=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,out);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ for(const[n,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,n,v);
+ const fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,out,0);
+ /* WebGL 2 can hand the pixels over a frame or two later instead of making the game wait for them */
+ let pbo=null;if(gl.fenceSync){pbo=gl.createBuffer();gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pbo);gl.bufferData(gl.PIXEL_PACK_BUFFER,w*h*4,gl.STREAM_READ);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);}
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');
+ cap={gl,w,h,prog,buf,fbo,pbo,sync:null,at:0,t:gl.getUniformLocation(prog,'t'),canvas,ctx,px:new Uint8Array(w*h*4),up:new Uint8ClampedArray(w*h*4)};}
+/* draw the camera picture small and start copying it out */
+function grab(gl,tex,cw,ch,now){const k=256/Math.max(cw,ch),w=Math.round(cw*k),h=Math.round(ch*k);
+ if(!cap||cap.gl!==gl||cap.w!==w||cap.h!==h)setup(gl,w,h);
  gl.bindFramebuffer(gl.FRAMEBUFFER,cap.fbo);gl.viewport(0,0,w,h);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
- gl.useProgram(cap.prog);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(cap.prog,'t'),1);
+ gl.useProgram(cap.prog);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(cap.t,1);
  gl.bindBuffer(gl.ARRAY_BUFFER,cap.buf);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
- gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,cap.px);gl.disableVertexAttribArray(0);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
- for(let r=0;r<h;r++)cap.img.data.set(cap.px.subarray((h-1-r)*w*4,(h-r)*w*4),r*w*4); /* GL rows are bottom-up */
- cap.ctx.putImageData(cap.img,0,0);return cap.canvas;}
+ cap.at=now;
+ if(cap.pbo){gl.bindBuffer(gl.PIXEL_PACK_BUFFER,cap.pbo);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);cap.sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();}
+ else gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,cap.px);
+ gl.disableVertexAttribArray(0);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);}
+/* true once the copy has arrived */
+function arrived(gl){if(!cap.sync)return true;const s=gl.clientWaitSync(cap.sync,0,0);if(s===gl.TIMEOUT_EXPIRED)return false;
+ gl.deleteSync(cap.sync);cap.sync=null;if(s===gl.WAIT_FAILED)return false;
+ gl.bindBuffer(gl.PIXEL_PACK_BUFFER,cap.pbo);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,cap.px);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);return true;}
+/* GL rows are bottom-up */
+function deliver(){const{w,h,px,up,at}=cap;for(let r=0;r<h;r++)up.set(px.subarray((h-1-r)*w*4,(h-r)*w*4),r*w*4);
+ if(workerReady){const copy=up.slice().buffer;busy=true;worker.postMessage({px:copy,w,h,now:at},[copy]);}
+ else if(tracker){cap.ctx.putImageData(new ImageData(up,w,h),0,0);detect(cap.canvas,w,h,at);}}
+let waiting=false;
 function xrHands(gl,binding,view){const now=performance.now();
  if(G.mode()!=='play'||G.paused()){drop();return;}
  if(!binding||!view.camera){status('Hand gestures need camera access here. Use the buttons.');return;}
- if(!tracker){load();return;}
- /* with no hand in sight there is nothing to follow, so look far less often: each look stalls the frame */
- if(now-lastRun<(now-hand.seen>1500?280:Math.max(70,gap,Math.min(130,cost*2.5))))return;lastRun=now;
- let c;try{c=capture(gl,binding.getCameraImage(view.camera),view.camera.width,view.camera.height);}catch(e){status('This phone will not share the camera in floor AR.');return;}
- detect(c,c.width,c.height,now);}
+ if(!tracker&&!workerReady){start();return;}
+ if(waiting){if(cap.gl===gl&&!arrived(gl))return;waiting=false;const t0=performance.now();if(cap.gl===gl)deliver();spent.copy=performance.now()-t0;return;}
+ /* with no hand in sight there is nothing to follow, so look far less often */
+ if(busy||now-lastRun<(now-hand.seen>1500?250:Math.max(66,gap,tracker?Math.min(130,cost*2.5):0)))return;lastRun=now;
+ try{grab(gl,binding.getCameraImage(view.camera),view.camera.width,view.camera.height,now);waiting=true;}catch(e){status('This phone will not share the camera in floor AR.');}}
 /* a hexagonal ward, centred on the palm that raised it or in front of the player for the button */
 let at=null;
 function drawShield(g,onHand){const W=innerWidth,H=innerHeight,T=G.time(),grow=Math.min(1,(T-upAt)/.16);let tx=W/2,ty=H*.52,r=Math.min(W,H)*.4;
@@ -225,19 +262,20 @@ function drawShield(g,onHand){const W=innerWidth,H=innerHeight,T=G.time(),grow=M
  g.lineWidth=2;hex(x,y,R0*1.09,T*.6);g.stroke();
  g.lineWidth=5;g.lineCap='round';g.strokeStyle=energy<25?'#ff8a6a':'#8dffd0';g.beginPath();g.arc(x,y,R0*1.2,-1.571,-1.571+6.283*energy/100);g.stroke();
  g.restore();}
-function overlay(g){const seen=hand.on&&hand.lm&&hand.src;if(seen)drawHand(g);if(up)drawShield(g,seen&&palm);if(seen)drawRing(g);}
-function drawHand(g){const L=hand.lm,vw=hand.sw,vh=hand.sh,W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),s=Math.hypot(L[9][0]-L[0][0],L[9][1]-L[0][1]),p=new Path2D();
- for(const [a,b,r] of [[0,1,.25],[1,2,.2],[2,3,.17],[3,4,.15],[0,5,.3],[0,9,.35],[0,13,.3],[0,17,.25],[5,9,.25],[9,13,.25],[13,17,.22],[5,6,.17],[6,7,.15],[7,8,.14],[9,10,.17],[10,11,.15],[11,12,.14],[13,14,.17],[14,15,.15],[15,16,.14],[17,18,.15],[18,19,.14],[19,20,.13]])
-  for(let i=0;i<=4;i++){const x=L[a][0]+(L[b][0]-L[a][0])*i/4,y=L[a][1]+(L[b][1]-L[a][1])*i/4;p.moveTo(x+s*r,y);p.arc(x,y,s*r,0,6.283);}
- g.save();g.clip(p);g.drawImage(hand.src,(W-vw*sc)/2,(H-vh*sc)/2,vw*sc,vh*sc);g.restore();}
+/* the real hand already shows through the camera, so only the ring and shield are drawn over it */
+let shown=null;
+function overlay(g){const seen=hand.on&&hand.lm;
+ /* the hand is read a few times a second; glide between readings */
+ shown=seen?shown?[shown[0]+(hand.x-shown[0])*.45,shown[1]+(hand.y-shown[1])*.45]:[hand.x,hand.y]:null;
+ if(up)drawShield(g,seen&&palm);if(seen)drawRing(g);}
 function drawRing(g){const L=hand.lm,W=innerWidth,H=innerHeight,s=Math.hypot(L[9][0]-L[0][0],L[9][1]-L[0][1]);
  const r=Math.max(34,s*.8),prog=hand.fist?hand.charge:hand.hold,col=hand.fist?P[sel].c:hand.cand===PALM?'#8dffd0':P[hand.cand===ROCK?sel:hand.cand||sel].c;
- g.save();g.lineWidth=5;g.lineCap='round';g.strokeStyle='rgba(0,0,0,.45)';g.beginPath();g.arc(hand.x,hand.y,r,0,6.283);g.stroke();
- if(prog>0){g.strokeStyle=col;g.beginPath();g.arc(hand.x,hand.y,r,-1.571,-1.571+6.283*prog);g.stroke();}
+ g.save();g.lineWidth=5;g.lineCap='round';g.strokeStyle='rgba(0,0,0,.45)';g.beginPath();g.arc(shown[0],shown[1],r,0,6.283);g.stroke();
+ if(prog>0){g.strokeStyle=col;g.beginPath();g.arc(shown[0],shown[1],r,-1.571,-1.571+6.283*prog);g.stroke();}
  g.font='700 14px system-ui,sans-serif';g.textAlign='center';g.lineWidth=4;g.strokeStyle='rgba(0,0,0,.7)';g.fillStyle='#fff';
- const half=g.measureText(hand.label).width/2+8,tx=clamp(hand.x,half,W-half),ty=clamp(hand.y-r-12,70,H-20);g.strokeText(hand.label,tx,ty);g.fillText(hand.label,tx,ty);
+ const half=g.measureText(hand.label).width/2+8,tx=clamp(shown[0],half,W-half),ty=clamp(shown[1]-r-12,70,H-20);g.strokeText(hand.label,tx,ty);g.fillText(hand.label,tx,ty);
  g.restore();}
 function reset(){ready=P.map(()=>0);bombs=[];arcs=[];rings=[];beams=[];wells=[];energy=100;broken=0;btn=false;up=false;flash=0;downAt=0;at=null;drop();bar();}
 let tick=0,lastFrame=0;function frame(){const now=performance.now();if(lastFrame)pace(Math.min(100,now-lastFrame));lastFrame=now;if(++tick%6===0)bar();}
-window.__powers={xrHands,_use:t=>tracker=t,update,render,overlay,frame,reset,cast,select,selected:()=>sel,_gesture:(h,t)=>gesture(h,t),_analyse:analyse,_feed:feed,_pace:pace,interval:()=>gap,shielded,block,energy:()=>energy,hand};
+window.__powers={xrHands,_use:t=>tracker=t,update,render,overlay,frame,reset,cast,select,selected:()=>sel,_gesture:(h,t)=>gesture(h,t),_analyse:analyse,_feed:feed,_pace:pace,interval:()=>gap,looks:()=>({where:workerReady?'background':tracker?'game thread':'not loaded',copy:spent.copy,model:spent.model}),shielded,block,energy:()=>energy,hand};
 })();

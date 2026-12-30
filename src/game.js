@@ -325,9 +325,12 @@ addEventListener('resize',resize);
 let last=0;
 /* Fewer pixels when frames run late, more again when there is room. `best` is the phone's own frame time,
    learned while little is on screen, so a 30 Hz AR camera is not mistaken for a struggling one. */
-const res={scale:.8,avg:0,best:1e3,next:0};
-function adapt(t,ms){res.avg=res.avg?res.avg+(Math.min(ms,100)-res.avg)*.08:ms;if(t<res.next)return;res.next=t+600;res.best=Math.max(11,Math.min(res.best,res.avg));
- if(res.avg>res.best*1.2)res.scale=Math.max(.5,res.scale-.1);else if(res.avg<res.best*1.07)res.scale=Math.min(1,res.scale+.05);}
+const res={scale:.85,avg:0,best:1e3,next:0,was:0,hold:0};
+function adapt(t,ms){res.avg=res.avg?res.avg+(Math.min(ms,100)-res.avg)*.08:ms;if(t<res.next)return;res.next=t+1000;res.best=Math.max(11,Math.min(res.best,res.avg));
+ if(res.avg>res.best*1.2){if(t<res.hold)return;
+  /* if fewer pixels did not speed things up, pixels are not the problem: go back to a sharp picture */
+  if(res.was&&res.avg>res.was*.92){res.scale=.85;res.was=0;res.hold=t+60000;}else if(res.scale>.65){res.was=res.avg;res.scale-=.1;}}
+ else{res.was=0;if(res.avg<res.best*1.07)res.scale=Math.min(1,res.scale+.05);}}
 window.__res=res;
 function frame(now){requestAnimationFrame(frame);window.__powers&&window.__powers.frame();if(xr)return;const dt=Math.min(.05,(now-last)/1000||.016);last=now;const gl=R.gl;
  if(mode==='view'){viewT+=dt;const id=ORDER[viewIdx],def=R.defs[id],h=Math.max(def.height,def.radius*3,id==='void_spawn'?1:0),asp=W/H,dist=h*(asp<1?2.9:2.2)+.6;
@@ -410,7 +413,7 @@ async function startXR(solo){if(starting||xr||!arOK)return;pending=solo||null;st
   s.addEventListener('select',e=>{if(mode==='scan'){openRift();return;}if(mode!=='play'||paused)return;let d=null;
    const p=e.frame&&e.inputSource&&e.inputSource.targetRaySpace&&e.frame.getPose(e.inputSource.targetRaySpace,space);if(p){const m=p.transform.matrix;d=V.norm([-m[8],-m[9],-m[10]]);}
    const P=window.__powers;if(P&&P.selected()!==1)P.cast(0,d);else fire(d||fwd());});
-  let lt=0;res.avg=0;res.best=1e3;res.scale=.8;
+  let lt=0;res.avg=0;res.best=1e3;res.scale=.85;res.was=0;res.hold=0;
   const loop=(t,fr)=>{s.requestAnimationFrame(loop);const pose=fr.getViewerPose(space);if(!pose)return;if(lt)adapt(t,t-lt);const dt=Math.min(.05,(t-lt)/1000||.016);lt=t;
    const view0=pose.views[0];camM=Array.from(view0.transform.matrix);proj=Array.from(view0.projectionMatrix);eye=[camM[12],camM[13],camM[14]];
    room.reticle=null;if(source){const hit=fr.getHitTestResults(source)[0],hp=hit&&hit.getPose(space);if(hp){room.reticle=Array.from(hp.transform.matrix);noteHit(room.reticle);}}
