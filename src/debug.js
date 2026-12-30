@@ -36,6 +36,7 @@ function report(){sample();const s=stats(),P=window.__powers,r=n=>n.toFixed(1),c
  'Device: '+navigator.userAgent,
  'Screen: '+innerWidth+'x'+innerHeight+' @'+devicePixelRatio+', canvas '+(cv?cv.width+'x'+cv.height:'?')+', cores '+(navigator.hardwareConcurrency||'?')+', memory '+(navigator.deviceMemory||'?')+' GB',
  'GPU: '+gpu(),
+ 'AR render scale: '+(window.__res?Math.round(window.__res.scale*100)+'%':'?'),
  'Secure page: '+isSecureContext+', in frame: '+(window!==top),
  'WebXR AR: '+seen.xr,
  'Hand tracking: '+(seen.hands||'not started')+(P?', check every '+Math.round(P.interval())+' ms':''),

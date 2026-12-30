@@ -186,7 +186,7 @@ function detect(src,vw,vh,now){let res;const t0=performance.now();try{res=tracke
 
 /* ---- floor AR: copy the WebXR camera texture to a small canvas for the tracker ---- */
 let cap=null;
-function capture(gl,tex,cw,ch){const k=384/Math.max(cw,ch),w=Math.round(cw*k),h=Math.round(ch*k);
+function capture(gl,tex,cw,ch){const k=288/Math.max(cw,ch),w=Math.round(cw*k),h=Math.round(ch*k);
  if(!cap||cap.gl!==gl||cap.w!==w||cap.h!==h){const prog=gl.createProgram();
   for(const[type,src]of[[gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}'],[gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,u).rgb,1.);}']]){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);gl.attachShader(prog,sh);}
   gl.bindAttribLocation(prog,0,'p');gl.linkProgram(prog);
@@ -206,7 +206,8 @@ function xrHands(gl,binding,view){const now=performance.now();
  if(G.mode()!=='play'||G.paused()){drop();return;}
  if(!binding||!view.camera){status('Hand gestures need camera access here. Use the buttons.');return;}
  if(!tracker){load();return;}
- if(now-lastRun<Math.max(70,gap,Math.min(130,cost*2.5)))return;lastRun=now;
+ /* with no hand in sight there is nothing to follow, so look far less often: each look stalls the frame */
+ if(now-lastRun<(now-hand.seen>1500?280:Math.max(70,gap,Math.min(130,cost*2.5))))return;lastRun=now;
  let c;try{c=capture(gl,binding.getCameraImage(view.camera),view.camera.width,view.camera.height);}catch(e){status('This phone will not share the camera in floor AR.');return;}
  detect(c,c.width,c.height,now);}
 /* a hexagonal ward, centred on the palm that raised it or in front of the player for the button */
@@ -220,14 +221,14 @@ function drawShield(g,onHand){const W=innerWidth,H=innerHeight,T=G.time(),grow=M
  hex(x,y,R0);g.fillStyle=fill;g.fill();
  g.save();g.clip();g.lineWidth=1.5;g.strokeStyle='rgba(180,255,235,'+(.28+flash*.5)+')';const c=R0*.2;
  for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const cx=x+(i+(j&1)*.5)*c*1.732,cy=y+j*c*1.5;hex(cx,cy,c*.96);g.stroke();}g.restore();
- g.shadowColor='#4dffc8';g.shadowBlur=24;g.lineWidth=5;g.strokeStyle='#d6fff1';hex(x,y,R0);g.stroke();
+ hex(x,y,R0);g.lineWidth=16;g.strokeStyle='rgba(77,255,200,.28)';g.stroke();g.lineWidth=5;g.strokeStyle='#d6fff1';g.stroke();
  g.lineWidth=2;hex(x,y,R0*1.09,T*.6);g.stroke();
- g.shadowBlur=0;g.lineWidth=5;g.lineCap='round';g.strokeStyle=energy<25?'#ff8a6a':'#8dffd0';g.beginPath();g.arc(x,y,R0*1.2,-1.571,-1.571+6.283*energy/100);g.stroke();
+ g.lineWidth=5;g.lineCap='round';g.strokeStyle=energy<25?'#ff8a6a':'#8dffd0';g.beginPath();g.arc(x,y,R0*1.2,-1.571,-1.571+6.283*energy/100);g.stroke();
  g.restore();}
 function overlay(g){const seen=hand.on&&hand.lm&&hand.src;if(seen)drawHand(g);if(up)drawShield(g,seen&&palm);if(seen)drawRing(g);}
 function drawHand(g){const L=hand.lm,vw=hand.sw,vh=hand.sh,W=innerWidth,H=innerHeight,sc=Math.max(W/vw,H/vh),s=Math.hypot(L[9][0]-L[0][0],L[9][1]-L[0][1]),p=new Path2D();
  for(const [a,b,r] of [[0,1,.25],[1,2,.2],[2,3,.17],[3,4,.15],[0,5,.3],[0,9,.35],[0,13,.3],[0,17,.25],[5,9,.25],[9,13,.25],[13,17,.22],[5,6,.17],[6,7,.15],[7,8,.14],[9,10,.17],[10,11,.15],[11,12,.14],[13,14,.17],[14,15,.15],[15,16,.14],[17,18,.15],[18,19,.14],[19,20,.13]])
-  for(let i=0;i<=8;i++){const x=L[a][0]+(L[b][0]-L[a][0])*i/8,y=L[a][1]+(L[b][1]-L[a][1])*i/8;p.moveTo(x+s*r,y);p.arc(x,y,s*r,0,6.283);}
+  for(let i=0;i<=4;i++){const x=L[a][0]+(L[b][0]-L[a][0])*i/4,y=L[a][1]+(L[b][1]-L[a][1])*i/4;p.moveTo(x+s*r,y);p.arc(x,y,s*r,0,6.283);}
  g.save();g.clip(p);g.drawImage(hand.src,(W-vw*sc)/2,(H-vh*sc)/2,vw*sc,vh*sc);g.restore();}
 function drawRing(g){const L=hand.lm,W=innerWidth,H=innerHeight,s=Math.hypot(L[9][0]-L[0][0],L[9][1]-L[0][1]);
  const r=Math.max(34,s*.8),prog=hand.fist?hand.charge:hand.hold,col=hand.fist?P[sel].c:hand.cand===PALM?'#8dffd0':P[hand.cand===ROCK?sel:hand.cand||sel].c;

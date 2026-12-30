@@ -105,10 +105,10 @@ const R = (() => {
   ${NOISE}
   void main(){
    vec3 N=normalize(vN),E=normalize(eye-vW);if(dot(N,E)<0.)N=-N;
-   float a=ns(vO*14.),b=ns(vO*41.),d=ns(vO*97.);
-   N=normalize(N+(ns3(vO*23.+7.)-.5)*.62*vM.y+(ns3(vO*71.+3.)-.5)*.38);
+   float a=ns(vO*14.),b=ns(vO*41.);
+   N=normalize(N+(ns3(vO*31.+7.)-.5)*(.2+.6*vM.y));
    float rough=clamp(vM.y+(b-.5)*.25,.08,1.),metal=vM.z;
-   vec3 base=vC*(.55+.5*a+.3*b+.3*d);base=mix(vec3(dot(base,vec3(.3,.55,.15))),base,.86);
+   vec3 base=vC*(.7+.5*a+.3*b);base=mix(vec3(dot(base,vec3(.3,.55,.15))),base,.86);
    float y=clamp((vW.y-baseY)/hgt,0.,1.);
    float ao=mix(.32,1.,smoothstep(0.,.55,y))*(.8+.2*smoothstep(-.9,.3,N.y));
    vec3 L=vec3(.4319,.7678,.4727),L2=vec3(-.636,.212,-.742),H=normalize(L+E);

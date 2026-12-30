@@ -52,7 +52,7 @@ function rayAt(px,py){const x=(px/W*2-1+proj[8])/proj[0],y=(1-py/H*2+proj[9])/pr
 /* ---- game state ---- */
 let mode='menu',foes=[],shots=[],bolts=[],parts=[],clouds=[],nums=[],queue=[],S={hp:100,wave:0,kills:0,endless:false},T=0,spawnT=0,waveT=0,cool=0,holding=false,hurtA=0,shake=0,bannerT=0,paused=false,viewIdx=0,viewT=0,practice=false;
 function banner(t,sub=''){const b=$('banner');b.innerHTML=t+(sub?'<small>'+sub+'</small>':'');b.style.opacity=1;bannerT=2.6;}
-function burst(p,col,n=14,sp=2.5,size=.09,grav=3){for(let i=0;i<n&&parts.length<420;i++){const d=V.norm([rand(-1,1),rand(-1,1),rand(-1,1)]);parts.push({p:p.slice(),v:V.mul(d,rand(.3,1)*sp),c:col,s:rand(.5,1.3)*size,life:rand(.35,.8),t:0,g:grav});}}
+function burst(p,col,n=14,sp=2.5,size=.09,grav=3){for(let i=0;i<n&&parts.length<220;i++){const d=V.norm([rand(-1,1),rand(-1,1),rand(-1,1)]);parts.push({p:p.slice(),v:V.mul(d,rand(.3,1)*sp),c:col,s:rand(.5,1.3)*size,life:rand(.35,.8),t:0,g:grav});}}
 
 /* what we know about the real room (filled by room-scan AR) */
 const world={floor:new Map(),block:new Map(),wall:new Set(),known:false,reach:Infinity};
@@ -216,7 +216,7 @@ function think(f,dt){const d=f.d;f.born+=dt;f.t+=dt;f.hit=Math.max(0,f.hit-dt*4)
    else{f.fly=Math.max(0,f.fly-dt*1.3);f.y*=1-dt*2.5;if(dist>5*near)mv=1.2;else if(dist<4*near)mv=-1;
     attack(2.6,()=>{f.breath=1.3;sfx.roar(from(corePos(f)));});if(f.pt>11){f.phase=0;f.pt=0;f.side*=-1;sfx.roar();}}
    if(f.breath>0){f.breath-=dt;const m=V.add(corePos(f),[dir[0]*1.2,.75,dir[2]*1.2]),aim=V.norm(V.sub([eye[0],eye[1]-.35,eye[2]],m));
-    for(let i=0;i<4&&parts.length<420;i++)parts.push({p:m.slice(),v:V.mul(V.norm(V.add(aim,[rand(-.16,.16),rand(-.16,.16),rand(-.16,.16)])),rand(4,6)),c:pick(['#ff4a08','#ff9a18','#ffd060']),s:rand(.12,.26),life:dist/5,t:0,g:0});
+    for(let i=0;i<4&&parts.length<220;i++)parts.push({p:m.slice(),v:V.mul(V.norm(V.add(aim,[rand(-.16,.16),rand(-.16,.16),rand(-.16,.16)])),rand(4,6)),c:pick(['#ff4a08','#ff9a18','#ffd060']),s:rand(.12,.26),life:dist/5,t:0,g:0});
     f.tick=(f.tick||0)+dt;if(f.tick>.45){f.tick=0;if(!blocked(m,eye))hurt(6,f.p);}}break;}
   case'titan':{const enr=f.hp<f.max*.5;f.y=.15+Math.sin(f.t*.8)*.12;if(dist>6*near)mv=1;f.pt+=dt;
    attack(2.2,()=>{for(const sx of enr?[-1,0,1]:[-1,1])bolt(V.add(corePos(f),V.add(V.mul(side,sx*1.3),[0,rand(-.5,.5),0])),enr?3.2:2.5,'#c060ff',9,.2,1,1);});
@@ -273,13 +273,13 @@ function update(dt){
   if(!done)for(const f of foes){if(f.dead||f.born<.6||f.alpha<.4)continue;const h=f.def.height,base=floorY+f.y;let hit=null;
     const c=corePos(f);for(const q of[c,[f.p[0],base+h*.3,f.p[2]],[f.p[0],base+h*.6,f.p[2]],[f.p[0],base+h*.85,f.p[2]]]){const[dd,pt]=segDist(s.p,np,q);if(dd<f.r*(q===c?1:.72)+.08){hit=pt;break;}}
     if(hit){damage(f,40,hit,s.v);shatter(hit,f.def.color,3,1.6,.035);burst(hit,'#8fdcff',12,2.4,.08);done=true;break;}}
-  s.p=np;if(done)s.life=0;else if(Math.random()<.9&&parts.length<420)parts.push({p:np.slice(),v:[rand(-.2,.2),rand(-.2,.2),rand(-.2,.2)],c:'#4ab8ff',s:.07,life:.22,t:0,g:0});}
+  s.p=np;if(done)s.life=0;else if(Math.random()<.9&&parts.length<220)parts.push({p:np.slice(),v:[rand(-.2,.2),rand(-.2,.2),rand(-.2,.2)],c:'#4ab8ff',s:.07,life:.22,t:0,g:0});}
  shots=shots.filter(s=>s.life>0);
  for(const b of bolts){b.t+=dt;if(b.h){const want=V.mul(V.norm(V.sub(eye,b.p)),b.sp);b.v=V.add(b.v,V.mul(V.sub(want,b.v),Math.min(1,dt*b.h)));}const np=V.add(b.p,V.mul(b.v,dt));if(blocked(b.p,np)){b.hp=0;burst(b.p,b.c,10,1.2,.07);continue;}b.p=np;
   if(V.len(V.sub(b.p,eye))<.35+b.s*.5){b.hp=0;hurt(b.dmg,V.sub(eye,b.v));}else if(b.t>14)b.hp=0;}
  bolts=bolts.filter(b=>b.hp>0&&mode==='play');
  for(const c of clouds){c.t+=dt;if(Math.hypot(c.p[0]-eye[0],c.p[2]-eye[2])<1.3&&!blocked(c.p,eye)&&(c.tick=(c.tick||0)+dt)>1){c.tick=0;hurt(3);}
-  if(Math.random()<.5&&parts.length<420)parts.push({p:[c.p[0]+rand(-.6,.6),c.p[1]+rand(-.4,.3),c.p[2]+rand(-.6,.6)],v:[0,.25,0],c:'#2f7a10',s:rand(.18,.35),life:.9,t:0,g:0});}
+  if(Math.random()<.5&&parts.length<220)parts.push({p:[c.p[0]+rand(-.6,.6),c.p[1]+rand(-.4,.3),c.p[2]+rand(-.6,.6)],v:[0,.25,0],c:'#2f7a10',s:rand(.18,.35),life:.9,t:0,g:0});}
  clouds=clouds.filter(c=>c.t<6);
  for(const p of parts){p.t+=dt;p.v[1]-=p.g*dt;p.p[0]+=p.v[0]*dt;p.p[1]+=p.v[1]*dt;p.p[2]+=p.v[2]*dt;if(p.p[1]<floorY&&p.g>0){p.p[1]=floorY;p.v[1]*=-.4;}}
  parts=parts.filter(p=>p.t<p.life);
@@ -320,9 +320,15 @@ function hud(){$('hp').style.width=S.hp+'%';$('hpn').textContent=Math.ceil(S.hp)
  const w=$('wave');w.firstChild.textContent=practice?'Practice':'Wave '+Math.max(1,S.wave);w.querySelector('span').textContent=S.kills+' slain';
  const b=foes.find(f=>f.d.boss&&!f.dead),el=$('boss');el.hidden=!b;if(b){el.firstElementChild.textContent=b.d.n;el.querySelector('i').style.width=Math.max(0,b.hp/b.max*100)+'%';}}
 
-function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);for(const c of[cv,fx]){c.width=W*DPR;c.height=H*DPR;}}
+function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,1.5);for(const c of[cv,fx]){c.width=W*DPR;c.height=H*DPR;}}
 addEventListener('resize',resize);
 let last=0;
+/* Fewer pixels when frames run late, more again when there is room. `best` is the phone's own frame time,
+   learned while little is on screen, so a 30 Hz AR camera is not mistaken for a struggling one. */
+const res={scale:.8,avg:0,best:1e3,next:0};
+function adapt(t,ms){res.avg=res.avg?res.avg+(Math.min(ms,100)-res.avg)*.08:ms;if(t<res.next)return;res.next=t+600;res.best=Math.max(11,Math.min(res.best,res.avg));
+ if(res.avg>res.best*1.2)res.scale=Math.max(.5,res.scale-.1);else if(res.avg<res.best*1.07)res.scale=Math.min(1,res.scale+.05);}
+window.__res=res;
 function frame(now){requestAnimationFrame(frame);window.__powers&&window.__powers.frame();if(xr)return;const dt=Math.min(.05,(now-last)/1000||.016);last=now;const gl=R.gl;
  if(mode==='view'){viewT+=dt;const id=ORDER[viewIdx],def=R.defs[id],h=Math.max(def.height,def.radius*3,id==='void_spawn'?1:0),asp=W/H,dist=h*(asp<1?2.9:2.2)+.6;
   const cm=[1,0,0,0,0,1,0,0,0,0,1,0,0,h*.45,dist,1];R.gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -392,7 +398,7 @@ function openRift(){if(!scanReady())return;room.locked=room.found;const m=room.r
 async function startXR(solo){if(starting||xr||!arOK)return;pending=solo||null;starting=true;unlock();const gl=R.gl;let s=null;try{
   s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['hit-test','plane-detection','dom-overlay','camera-access','depth-sensing'],depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']},domOverlay:{root:$('app')}});
   let ended=false;s.addEventListener('end',()=>{ended=true;if(xr!==s)return;xr=null;cv.style.visibility='';gl.bindFramebuffer(gl.FRAMEBUFFER,null);eye=[0,1.5,0];clearRoom();$('scan').hidden=true;$('handState').textContent='';if(mode!=='menu'&&mode!=='view')menu();});
-  await gl.makeXRCompatible();const layer=new XRWebGLLayer(s,gl);s.updateRenderState({baseLayer:layer});const space=await s.requestReferenceSpace('local-floor');
+  await gl.makeXRCompatible();const layer=new XRWebGLLayer(s,gl,{framebufferScaleFactor:window.XRView&&XRView.prototype.requestViewportScale?1:.8});s.updateRenderState({baseLayer:layer});const space=await s.requestReferenceSpace('local-floor');
   if(ended)throw new Error('session ended');
   reset();clearRoom();shakeView(0,0);xr=s;mode='scan';cv.style.visibility='hidden';show(null);$('info').hidden=true;$('hud').hidden=true;$('scan').hidden=false;$('msg').textContent='';
   $('handState').textContent='Pick a power, then tap the room to cast';
@@ -404,8 +410,8 @@ async function startXR(solo){if(starting||xr||!arOK)return;pending=solo||null;st
   s.addEventListener('select',e=>{if(mode==='scan'){openRift();return;}if(mode!=='play'||paused)return;let d=null;
    const p=e.frame&&e.inputSource&&e.inputSource.targetRaySpace&&e.frame.getPose(e.inputSource.targetRaySpace,space);if(p){const m=p.transform.matrix;d=V.norm([-m[8],-m[9],-m[10]]);}
    const P=window.__powers;if(P&&P.selected()!==1)P.cast(0,d);else fire(d||fwd());});
-  let lt=0;
-  const loop=(t,fr)=>{s.requestAnimationFrame(loop);const pose=fr.getViewerPose(space);if(!pose)return;const dt=Math.min(.05,(t-lt)/1000||.016);lt=t;
+  let lt=0;res.avg=0;res.best=1e3;res.scale=.8;
+  const loop=(t,fr)=>{s.requestAnimationFrame(loop);const pose=fr.getViewerPose(space);if(!pose)return;if(lt)adapt(t,t-lt);const dt=Math.min(.05,(t-lt)/1000||.016);lt=t;
    const view0=pose.views[0];camM=Array.from(view0.transform.matrix);proj=Array.from(view0.projectionMatrix);eye=[camM[12],camM[13],camM[14]];
    room.reticle=null;if(source){const hit=fr.getHitTestResults(source)[0],hp=hit&&hit.getPose(space);if(hp){room.reticle=Array.from(hp.transform.matrix);noteHit(room.reticle);}}
    if(t>=room.next){room.next=t+300;try{if(fr.detectedPlanes)room.planes=readPlanes(fr,space);}catch(e){}mapRoom();}
@@ -414,7 +420,7 @@ async function startXR(solo){if(starting||xr||!arOK)return;pending=solo||null;st
    if(mode==='play'&&!paused){update(dt);hud();}
    window.__powers&&window.__powers.xrHands(gl,binding,view0);
    gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-   for(const v of pose.views){const vp=layer.getViewport(v);gl.viewport(vp.x,vp.y,vp.width,vp.height);const P_=Array.from(v.projectionMatrix),W_=Array.from(v.transform.inverse.matrix);R.begin({proj:P_,view:W_,eye,time:T});if(mode==='scan')drawScan();else{window.__occlude&&window.__occlude.draw(gl,fr,v,P_,W_,room.planes,floorY);scene();}R.end();}
+   for(const v of pose.views){if(v.requestViewportScale)v.requestViewportScale(res.scale);const vp=layer.getViewport(v);gl.viewport(vp.x,vp.y,vp.width,vp.height);const P_=Array.from(v.projectionMatrix),W_=Array.from(v.transform.inverse.matrix);R.begin({proj:P_,view:W_,eye,time:T});if(mode==='scan')drawScan();else{window.__occlude&&window.__occlude.draw(gl,fr,v,P_,W_,room.planes,floorY);scene();}R.end();}
    overlay();};
   s.requestAnimationFrame(loop);
  }catch(e){xr=null;if(s)s.end().catch(()=>{});menu();$('msg').textContent='Room AR could not start ('+((e&&e.name)||'error')+'). Allow the camera when Chrome asks, and check that Google Play Services for AR is installed.';}
@@ -442,7 +448,7 @@ click('endless',()=>{S.endless=true;S.wave=WAVES.length;S.hp=100;mode='play';sho
 try{R.init(cv,{xr:true});resize();requestAnimationFrame(frame);startSculptor();}catch(e){$('msg').textContent=e.message;}
 window.__game={xr:()=>!!xr,downed:()=>S.hp<=0,foes:()=>foes,bolts:()=>bolts,mode:()=>mode,paused:()=>paused,time:()=>T,eye:()=>eye,fwd,floor:()=>floorY,corePos,damage,burst,shatter,banner,tone,noise,buzz,
  shake:v=>shake=Math.max(shake,v),heal:n=>S.hp=Math.min(100,S.hp+n),holdingBlast:()=>holding,blocked,
- spark:(p,c,s,life)=>{if(parts.length<420)parts.push({p:p.slice(),v:[rand(-.3,.3),rand(-.3,.3),rand(-.3,.3)],c,s,life,t:0,g:0});},
+ spark:(p,c,s,life)=>{if(parts.length<220)parts.push({p:p.slice(),v:[rand(-.3,.3),rand(-.3,.3),rand(-.3,.3)],c,s,life,t:0,g:0});},
  fire:d=>fire(d||fwd()),volley(n,dir){const d=dir||fwd(),r=[camM[0],camM[1],camM[2]];for(let i=0;i<n;i++){cool=0;fire(V.norm(V.add(d,V.mul(r,(i-(n-1)/2)*.09))));}},
  pointAt:(x,y,dist)=>V.add(eye,V.mul(rayAt(x,y),dist))};
 window.__room={world,room,walkFree,mapRoom,clearRoom,noteHit,findSpawn,inRoom,spawn,think};

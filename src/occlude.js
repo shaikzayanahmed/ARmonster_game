@@ -2,7 +2,7 @@
 /* Hide virtual things behind real ones: write the room into the depth buffer before drawing monsters.
    Source 1: ARCore depth map (walls, furniture, people, your hand). Source 2: detected wall/table planes. */
 (()=>{
-const NX=48,NY=84;let st=null;
+const NX=32,NY=56;let st=null,skip=false;
 const O=window.__occlude={mode:'none',walls:[]};
 /* the last depth image, kept so gameplay can ask what the room hides */
 const grid=new Float32Array((NX+1)*(NY+1));let gridVP=null,cam=[0,0,0];
@@ -27,7 +27,9 @@ O.draw=(gl,frame,view,proj,viewMat,planes,floor)=>{
  let depth=null;try{depth=frame.getDepthInformation&&frame.getDepthInformation(view);}catch(e){}
  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.colorMask(false,false,false,false);gl.bindBuffer(gl.ARRAY_BUFFER,st.vbo);gl.enableVertexAttribArray(0);
  let used=false;
- if(depth&&O.sample(depth,proj,viewMat)){const v=st.verts;let k=0;
+ /* reading the depth map is slow, so every other frame reuses the last one */
+ skip=!skip&&!!gridVP;
+ if(depth&&(skip||O.sample(depth,proj,viewMat))){const v=st.verts;let k=0;
   for(let j=0,n=0;j<=NY;j++)for(let i=0;i<=NX;i++,n++){const d=grid[n];v[k++]=i/NX*2-1;v[k++]=1-j/NY*2;v[k++]=d?Math.max(-1,Math.min(.99999,-proj[10]+proj[14]/(d+.12))):1;}
   gl.useProgram(st.mesh);gl.bufferData(gl.ARRAY_BUFFER,v,gl.STREAM_DRAW);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,st.ibo);gl.drawElements(gl.TRIANGLES,st.count,gl.UNSIGNED_SHORT,0);used=true;}
  else gridVP=null;
